@@ -293,6 +293,7 @@ export function Shell({ children }: PropsWithChildren) {
             <Link to="/members">Members</Link>
             <Link to="/maker-desk">Maker desk</Link>
             <Link to="/branding">Brand assets</Link>
+            <Link to="/studio">Armature Studio</Link>
             <Link to="/about">Who we are</Link>
             <Link to="/team">Meet the team</Link>
             <AnalyticsSettingsButton />

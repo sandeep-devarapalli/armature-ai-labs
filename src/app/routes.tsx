@@ -29,6 +29,7 @@ const EquipmentRentalPage = lazy(() => import("../pages/EquipmentRentalPage"));
 const OnboardingPage = lazy(() => import("../pages/OnboardingPage").then((module) => ({ default: module.OnboardingPage })));
 const ProjectsPage = lazy(() => import("../pages/ProjectsPage").then((module) => ({ default: module.ProjectsPage })));
 const BrandingPage = lazy(() => import("../pages/BrandingPage").then((module) => ({ default: module.BrandingPage })));
+const StudioPage = lazy(() => import("../pages/StudioPage").then((module) => ({ default: module.StudioPage })));
 const PrivacyPage = lazy(() => import("../pages/PrivacyPage").then((module) => ({ default: module.PrivacyPage })));
 const ContactPage = lazy(() => import("../pages/LegalPages").then((module) => ({ default: module.ContactPage })));
 const TermsPage = lazy(() => import("../pages/LegalPages").then((module) => ({ default: module.TermsPage })));
@@ -137,6 +138,7 @@ export const routes: RouteObject[] = [
       { path: "/services", element: <ServicesPage /> },
       { path: "/projects", element: <ProjectsPage /> },
       { path: "/branding", element: <BrandingPage />, handle: { module: "src/pages/BrandingPage.tsx" } },
+      { path: "/studio", element: <StudioPage />, handle: { module: "src/pages/StudioPage.tsx" } },
       { path: "/resources", element: <WhitePaperPage />, handle: { module: "src/pages/WhitePaperPage.tsx" } },
       { path: "/resources/white-paper", element: <WhitePaperPage />, handle: { module: "src/pages/WhitePaperPage.tsx" } },
       { path: "/resources/white-paper/robotic-actuators", element: <WhitePaperPage />, handle: { module: "src/pages/WhitePaperPage.tsx" } },
