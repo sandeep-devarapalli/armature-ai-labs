@@ -17,7 +17,7 @@ const legalPages = {
   "/shipping-policy/": "Shipping and Delivery Policy",
   "/privacy/": "Your information, handled with care."
 };
-const routes = ["/", "/about/", "/services/", "/projects/", "/branding/", "/blog/", "/blog/model-hardware-standard/", "/projects/electrofluidic-fiber-muscles/", "/building-vision/", "/ecosystem/", "/components/", "/maker-desk/", "/join/", ...Object.keys(legalPages)];
+const routes = ["/", "/about/", "/services/", "/projects/", "/branding/", "/studio/", "/blog/", "/blog/model-hardware-standard/", "/projects/electrofluidic-fiber-muscles/", "/building-vision/", "/ecosystem/", "/components/", "/maker-desk/", "/join/", ...Object.keys(legalPages)];
 const hash = (html) => createHash("md5").update(html).digest("hex");
 const footer = `<footer><p>${legalEntity.labAddress.formatted}</p>${Object.keys(legalPages).map((route) => `<a href="${route.slice(0, -1)}">${legalPages[route]}</a>`).join("")}</footer>`;
 const body = (pathname) => `<div id="root" data-prerendered-path="${pathname.replace(/\/+$/, "") || "/"}"><div class="app-shell"><main><h1>${legalPages[pathname] ?? `Page ${pathname}`}</h1><p>${legalPages[pathname] ? `${legalEntity.name}. ` : ""}${"Synthetic public page content for the SEO artifact checker. ".repeat(4)}</p></main>${footer}</div></div>`;

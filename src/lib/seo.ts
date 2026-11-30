@@ -93,6 +93,10 @@ const pages: Record<string, PageDefinition> = {
     name: "Brand Assets and Guidelines",
     description: "Download Armature AI Labs logos in SVG and PNG, light and dark variants, social assets and approved descriptions, with clear brand-use guidelines."
   },
+  "/studio/": {
+    name: "Armature Studio",
+    description: "Open Armature Studio, the engineering console that runs on the Armature Duck 2.0 robot: servos, IMU, gamepad, camera and ToF views, plus a read-only hardware check."
+  },
   "/blog/": {
     name: "The Lab Journal",
     description: "Notes from Armature AI Labs on physical AI, shared hardware interfaces, engineering experiments and the work of building embodied systems."

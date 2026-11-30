@@ -94,7 +94,7 @@ const urls = [...sitemap.window.document.querySelectorAll("url > loc")].map((nod
 sitemap.window.close();
 assert.ok(urls.length >= 13, "Sitemap is missing public pages or catalog entries");
 assert.equal(new Set(urls).size, urls.length, "Sitemap contains duplicates");
-for (const pathname of ["/", "/about/", "/services/", "/projects/", "/branding/", "/blog/", "/blog/model-hardware-standard/", "/projects/electrofluidic-fiber-muscles/", "/building-vision/", "/ecosystem/", "/components/", "/maker-desk/", "/join/", ...Object.keys(legalPages)]) {
+for (const pathname of ["/", "/about/", "/services/", "/projects/", "/branding/", "/studio/", "/blog/", "/blog/model-hardware-standard/", "/projects/electrofluidic-fiber-muscles/", "/building-vision/", "/ecosystem/", "/components/", "/maker-desk/", "/join/", ...Object.keys(legalPages)]) {
   assert.ok(urls.includes(`${origin}${pathname}`), `Sitemap is missing ${pathname}`);
 }
 
