@@ -94,7 +94,7 @@ it("keeps supplier and directory destinations unique and uses safe outbound link
   fireEvent.click(screen.getByRole("button", { name: "Hardware suppliers" }));
   for (let page = 0; page < 7; page += 1) fireEvent.click(screen.getByRole("button", { name: "Show more resources" }));
   const suppliers = builderResources.filter(resource => resource.category === "suppliers");
-  expect(builderResources).toHaveLength(104);
+  expect(builderResources).toHaveLength(105);
   expect(suppliers.filter(resource => resource.kind === "supplier")).toHaveLength(52);
   expect(suppliers.filter(resource => resource.kind === "listing")).toHaveLength(1);
   expect(suppliers.filter(resource => resource.kind === "directory")).toHaveLength(1);

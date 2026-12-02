@@ -1,9 +1,9 @@
-import { ArrowRight, ArrowUpRight, BookOpen, Box, Cpu, LayoutGrid, Lightbulb, Link2, Search, Store } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, Box, Cpu, LayoutGrid, Lightbulb, Link2, Search, SearchCheck, Store } from "lucide-react";
 import { useRef, useState } from "react";
 import { builderProjects, builderResources, resourceCategories, type ResourceCategoryId } from "../../data/builderResources";
 import "./ResourceLibrary.css";
 
-const icons = { all: LayoutGrid, electronics: Cpu, suppliers: Store, cad: Box, simulation: BookOpen, integrations: Link2, projects: Lightbulb };
+const icons = { all: LayoutGrid, "market-research": SearchCheck, electronics: Cpu, suppliers: Store, cad: Box, simulation: BookOpen, integrations: Link2, projects: Lightbulb };
 const resourceActions = { supplier: "Visit website", directory: "View directory", listing: "View on Maps", project: "Explore project", tool: "Explore tool" };
 
 export default function ResourceLibrary() {

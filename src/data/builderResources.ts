@@ -1,5 +1,6 @@
 export const resourceCategories = [
   { id: 'all', label: 'All resources' },
+  { id: 'market-research', label: 'Market Research' },
   { id: 'electronics', label: 'Electronics & PCB' },
   { id: 'suppliers', label: 'Hardware suppliers' },
   { id: 'cad', label: 'Mechanical CAD' },
@@ -34,6 +35,7 @@ export const builderResources: BuilderResource[] = [
   { id: 'build123d', name: 'build123d', category: 'cad', summary: 'Python-based parametric parts with editable source.', url: 'https://github.com/gumyr/build123d', caution: 'Pin versions and check dimensions, solid validity and exported geometry.' },
   { id: 'lerobot', name: 'LeRobot', category: 'simulation', summary: 'Tools and examples for robot-learning workflows.', url: 'https://huggingface.co/docs/lerobot/index', caution: 'Match hardware, calibration and software instructions before physical experiments.' },
   { id: 'blenderproc', name: 'BlenderProc', category: 'simulation', summary: 'Repeatable scenes for images, depth and labels.', url: 'https://github.com/DLR-RM/BlenderProc', caution: 'Check label alignment, camera intrinsics and depth units; test on real images too.' },
+  { id: 'meridian', name: 'Meridian', category: 'market-research', summary: 'Market research with real and synthetic users, with integrations for Razorpay, Boardy, Tracxn, and government databases.', url: 'https://getmeridian.tech' },
   { id: 'heypcb', name: 'heypcb', category: 'electronics', summary: 'AI-assisted PCB design using native KiCad outputs.', url: 'https://heypcb.ai/', caution: 'Vendor-described capabilities; review circuits and fabrication outputs.' },
   { id: 'blueprint', name: 'Blueprint', category: 'electronics', summary: 'Plan prototypes with parts lists, wiring and assembly guidance.', url: 'https://www.blueprint.io/', caution: 'Confirm current exports; do not assume editable PCB or parametric CAD output.' },
   { id: 'copperhead', name: 'copperhead', category: 'electronics', summary: 'Agent-assisted edits to native KiCad projects.', url: 'https://github.com/copperheadhq/copperhead', caution: 'Early-stage; review generated layouts. Electrical and layout checks do not prove functionality.' },
