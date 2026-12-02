@@ -107,7 +107,30 @@ test("Who We Are and Meet the Team have distinct direct routes and usable artwor
   await page.getByRole("link", { name: "Meet the Team", exact: true }).click();
   await expect(page).toHaveURL(/\/team$/);
   await expect(page.getByRole("heading", { name: "Meet the Team" })).toBeVisible();
-  await expect(page.getByText("The people behind Armature AI Labs will be introduced here as their profiles are ready.")).toBeVisible();
+  const founders = page.getByRole("region", { name: "Co-founders" });
+  const foundersPhoto = page.getByRole("img", { name: /Priyanka Gupta and Sandeep Devarapalli/ });
+  await expect(foundersPhoto).toBeVisible();
+  await expect.poll(() => foundersPhoto.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(401);
+  await expect(founders.getByText("MBA, IIM Calcutta")).toBeVisible();
+  await expect(founders.getByText("MBA, IMI New Delhi")).toBeVisible();
+  await expect(founders.getByRole("heading", { name: "Sandeep Devarapalli" })).toBeVisible();
+  await expect(founders.getByRole("heading", { name: "Priyanka Gupta" })).toBeVisible();
+  const [sandeep, priyanka] = await founders.getByRole("article").all();
+  const [photoBox, sandeepBox, priyankaBox] = await Promise.all(
+    [foundersPhoto, sandeep, priyanka].map(locator => locator.boundingBox())
+  );
+  expect(photoBox!.y + photoBox!.height).toBeLessThan(sandeepBox!.y);
+  if (page.viewportSize()!.width > 700) {
+    expect(sandeepBox!.y).toBe(priyankaBox!.y);
+    expect(sandeepBox!.x + sandeepBox!.width).toBeLessThan(priyankaBox!.x);
+  } else {
+    expect(sandeepBox!.y + sandeepBox!.height).toBeLessThan(priyankaBox!.y);
+  }
+  await expect(founders.getByRole("link", { name: /Sandeep Devarapalli/ })).toHaveAttribute("href", "https://www.linkedin.com/in/sandeepdevarapalli/");
+  await expect(founders.getByRole("link", { name: /Priyanka Gupta/ })).toHaveAttribute("href", "https://www.linkedin.com/in/priyanka-gpta/");
+  await expect(sandeep.getByRole("link", { name: "sandeep@armatureailabs.com" })).toHaveAttribute("href", "mailto:sandeep@armatureailabs.com");
+  await expect(sandeep.getByRole("link", { name: "+91-9748485583" })).toHaveAttribute("href", "tel:+919748485583");
+  await expect(priyanka.getByRole("link", { name: "priyanka@armatureailabs.com" })).toHaveAttribute("href", "mailto:priyanka@armatureailabs.com");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -1264,4 +1287,16 @@ test("mobile route families stay contained and avoid iOS form zoom", async ({ pa
     const nav = active.parentElement!.getBoundingClientRect();
     return bounds.left >= nav.left && bounds.right <= nav.right;
   })).toBe(true);
+});
+
+test("Market Research lists Meridian with a direct website link", async ({ page }) => {
+  await page.goto("/ecosystem");
+  const library = page.getByRole("region", { name: "Tools & resources for builders" });
+  const marketResearch = library.getByRole("button", { name: "Market Research", exact: true });
+  await marketResearch.click();
+  await expect(marketResearch).toHaveAttribute("aria-pressed", "true");
+  await expect(library.getByRole("heading", { name: "Meridian", exact: true })).toBeVisible();
+  await expect(library.getByText(/real and synthetic users/)).toBeVisible();
+  await expect(library.getByRole("link", { name: "Explore tool: Meridian" })).toHaveAttribute("href", "https://getmeridian.tech");
+  await expectNoHorizontalOverflow(page);
 });

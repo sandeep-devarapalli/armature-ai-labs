@@ -99,18 +99,66 @@ export function AboutPage() {
   );
 }
 
+const founders = [
+  {
+    id: "sandeep",
+    name: "Sandeep Devarapalli",
+    previous: "Founder, Datazip · Scientist at ISRO",
+    education: ["Aerospace Engineering, IIST", "MBA, IIM Calcutta"],
+    linkedin: "https://www.linkedin.com/in/sandeepdevarapalli/",
+    email: "sandeep@armatureailabs.com",
+    phone: "+91-9748485583"
+  },
+  {
+    id: "priyanka",
+    name: "Priyanka Gupta",
+    previous: "Founder, Helix · AVP at JP Morgan Chase",
+    education: ["BSc (Hons) Mathematics, University of Delhi", "MBA, IMI New Delhi"],
+    linkedin: "https://www.linkedin.com/in/priyanka-gpta/",
+    email: "priyanka@armatureailabs.com"
+  }
+];
+
 export function TeamPage() {
   return (
     <div className="team-page">
       <header className="wrap team-hero">
-        <h1>Meet the Team</h1>
-        <p>The people behind Armature AI Labs will be introduced here as their profiles are ready.</p>
+        <div>
+          <h1>Meet the Team</h1>
+          <p>The co-founders behind Armature AI Labs, a physical AI and robotics lab in HSR Layout, Bengaluru.</p>
+        </div>
+        <figure className="team-founders-photo">
+          <img src="/about/founders-bengaluru-tech-summit.jpg" width="401" height="326"
+            alt="Priyanka Gupta and Sandeep Devarapalli at the Armature AI Labs booth" />
+          <figcaption>Bengaluru Tech Summit · November 2026</figcaption>
+        </figure>
       </header>
-      <section className="team-interim">
-        <div className="wrap">
-          <p>People make the lab.</p>
-          <img src="/about/learn-build-gather.webp" width="2172" height="724" alt="Illustrative line drawing of builders learning, making and gathering" />
-          <Link to="/about">Who We Are <span aria-hidden="true">↗</span></Link>
+
+      <section className="wrap team-founders" aria-label="Co-founders">
+        {founders.map(founder => (
+          <article className="team-founder" key={founder.id} aria-labelledby={`founder-${founder.id}`}>
+            <h2 id={`founder-${founder.id}`}>{founder.name}</h2>
+            <p className="team-role">Co-founder at Armature AI Labs</p>
+            <p className="team-previous"><strong>Previously</strong> · {founder.previous}</p>
+            <h3>Education</h3>
+            <ul>{founder.education.map(item => <li key={item}>{item}</li>)}</ul>
+            <div className="team-contact">
+              <a href={founder.linkedin} aria-label={`View ${founder.name} on LinkedIn`}>LinkedIn <span aria-hidden="true">↗</span></a>
+              <a href={`mailto:${founder.email}`}>{founder.email}</a>
+              {founder.phone && <a href={`tel:${founder.phone.replaceAll("-", "")}`}>{founder.phone}</a>}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="team-story" aria-labelledby="team-story-title">
+        <div className="wrap team-story-grid">
+          <div>
+            <h2 id="team-story-title">Why we built the lab</h2>
+            <p>Bengaluru’s hardware builders already had a community to ask for advice and parts. What they needed was a shared place to put those ideas on a bench. Sandeep and Priyanka helped open that space in HSR Layout.</p>
+            <Link to="/about">Who We Are <span aria-hidden="true">↗</span></Link>
+          </div>
+          <img src="/about/learn-build-gather.webp" width="2172" height="724" alt="Illustrative line drawing of builders learning, making and gathering" loading="lazy" />
         </div>
       </section>
     </div>

@@ -23,6 +23,8 @@
 .resource-library a,.resource-text-button,.resource-projects button { display:inline-flex; align-items:center; gap:6px; color:var(--link); font:11px/1.7 var(--body); text-underline-offset:3px; }
 .resource-library a,.resource-projects button { text-decoration:underline; }
 .resource-library a svg,.resource-text-button svg,.resource-projects svg { width:14px; height:14px; flex-shrink:0; }
+.resource-list > li > a { justify-self:start; gap:8px; min-height:44px; padding:8px 12px; border:1px solid var(--hair-strong); border-radius:4px; text-decoration:none; }
+.resource-list > li > a:hover { border-color:var(--link); background:color-mix(in srgb,var(--link) 9%,var(--panel)); }
 .resource-text-button,.resource-projects button { border:0; background:none; padding:6px 0; cursor:pointer; text-align:left; }
 .resource-more { margin:8px 0; }
 .resource-projects { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; background:var(--panel-2); border:1px solid var(--hair); border-radius:4px; padding:20px; margin-top:16px; }
