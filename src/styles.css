@@ -5913,6 +5913,14 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .desk-calendar-grid small { display: block; font-size: .68em; }
 .desk-calendar-grid button[data-event="true"], .desk-calendar-event { border: 1px solid currentColor; background: color-mix(in srgb, #ab6425 16%, transparent); }
 .desk-calendar-grid button[data-event="true"][aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; color: inherit; }
+.desk-calendar-grid button[data-week-date="true"] { background: color-mix(in srgb, var(--ink) 12%, var(--paper)); color: var(--ink); }
+.desk-calendar-grid button[data-week-date="true"]:disabled { opacity: .85; }
+.desk-calendar-week { margin-block: 1rem; container-type: inline-size; }
+.desk-calendar-week p { margin: 0 0 .4rem; }
+.desk-calendar-week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.desk-calendar-week li { border: 1px solid var(--hair); padding: .4rem; }
+.desk-calendar-week time, .desk-calendar-week small { display: block; }
+@container (max-width: 38rem) { .desk-calendar-week ol { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .desk-calendar-event { padding: .65rem; margin-bottom: .5rem; }
 .desk-calendar-event p { margin: .35rem 0 0; }
 .desk-calendar-summary dl > div { display: flex; gap: .6rem; justify-content: space-between; padding: .55rem 0; border-bottom: 1px solid; }

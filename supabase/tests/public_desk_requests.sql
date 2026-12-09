@@ -14,7 +14,7 @@ values('e3000000-0000-4000-8000-000000000004','S01','GF','GF-10'),
 insert into public.resource_hours(resource_id,day_of_week,opens_at,closes_at)
 select i.resource_id,d,time '09:00',time '17:00'
 from public.booking_inventory i cross join generate_series(0,6) d where i.code in ('S01','S02');
-update public.booking_products set enabled=true,price_paise=case unit when 'day' then 35000 when 'week' then 175000 when 'month' then 1300000 end
+update public.booking_products set enabled=true,price_paise=case unit when 'day' then 50000 when 'week' then 350000 when 'month' then 1300000 end
 where kind='workspace' and code in ('workspace-day','workspace-week','workspace-month');
 do $$
 declare
@@ -79,7 +79,7 @@ begin
   quote := public.live_desk_checkout('quote',buyer,jsonb_build_object('chair','S01','unit','day','start',start_date));
   if quote->>'quoted_policy_version' is distinct from version
     or quote->>'agreement_hash' is distinct from encode(extensions.digest(convert_to(jsonb_build_array(
-      quote->>'id',buyer,quote->>'resource_id','S01','day',start_date,start_date,35000,'INR','live',version
+      quote->>'id',buyer,quote->>'resource_id','S01','day',start_date,start_date,50000,'INR','live',version
     )::text,'UTF8'),'sha256'),'hex') then
     raise exception 'Quote fingerprint did not bind the current policy version';
   end if;
@@ -105,7 +105,7 @@ begin
       pass_start := start_date+1;
     end if;
     result := public.live_desk_checkout('quote',buyer,jsonb_build_object('chair',pass_chair,'unit',pass,'start',pass_start));
-    if result->>'amount_paise' is distinct from (case pass when 'week' then '175000' else '1300000' end) then
+    if result->>'amount_paise' is distinct from (case pass when 'week' then '350000' else '1300000' end) then
       raise exception 'Incorrect released desk price';
     end if;
     perform public.manual_desk_agreement(buyer,(result->>'id')::uuid,jsonb_build_object(
@@ -131,7 +131,7 @@ begin
   end loop;
   quote_id := (quote->>'id')::uuid;
   request := jsonb_build_object('quoteId',quote_id);
-  if quote->>'amount_paise' <> '35000' or public.manual_desk_agreement(buyer,quote_id) is not null then
+  if quote->>'amount_paise' <> '50000' or public.manual_desk_agreement(buyer,quote_id) is not null then
     raise exception 'Unexpected initial quote or approval';
   end if;
   begin
@@ -197,7 +197,7 @@ begin
     raise exception 'Resuming a legacy order rewrote its signed records';
   end if;
   result := public.live_desk_checkout('capture',null,
-    '{"orderId":"order_ManualS01Fixture","paymentId":"pay_ManualS01Fixture","amount":35000,"currency":"INR","refundedAmount":0}');
+    '{"orderId":"order_ManualS01Fixture","paymentId":"pay_ManualS01Fixture","amount":50000,"currency":"INR","refundedAmount":0}');
   if result->>'status' is distinct from 'confirmed' or result->>'membership' is distinct from 'premium'
     or result->>'policy_version' is distinct from version
     or not exists (select 1 from public.resource_reservations where booking_id=(result->>'bookingId')::uuid and released_at is null) then
@@ -219,8 +219,24 @@ begin
     raise exception 'Direct order accepted an old policy';
   exception when invalid_parameter_value then null;
   end;
+  -- A stale unsigned price cannot start an old-price payment.
+  update private.live_desk_quotes set amount_paise=35000 where id=quote_id;
+  begin
+    perform public.claim_direct_desk_order(buyer,quote_id,next_version);
+    raise exception 'Stale unsigned desk price started payment';
+  exception when sqlstate 'PT409' then
+    if sqlerrm <> 'desk_quote_price_changed' then raise; end if;
+  end;
+  result := public.live_desk_checkout('quote',buyer,jsonb_build_object('chair','S01','unit','day','start',start_date));
+  if result->>'amount_paise' is distinct from '50000' or result->>'id'=quote_id::text then
+    raise exception 'An old unsigned quote prevented re-quoting at the new price';
+  end if;
+  quote_id := (result->>'id')::uuid;
+  quote := result;
+  update private.live_desk_quotes set quoted_policy_version=version where id=quote_id;
   result := public.claim_direct_desk_order(buyer,quote_id,next_version);
   if result->>'direct_policy_version' is distinct from next_version
+    or result->>'amount_paise' is distinct from '50000'
     or result->>'direct_accepted_at' is null or result->>'document_id' is not null
     or result->>'quoted_policy_version' is distinct from version then
     raise exception 'Direct checkout replaced a legacy quote or failed to record current consent';
@@ -244,13 +260,20 @@ begin
     or public.active_desk_order_hold(reviewer,quote_id,'order_DirectS01Fixture') then
     raise exception 'Active hold was not restricted to the order owner';
   end if;
+  -- Model a Razorpay order bound before the rate increase. Its provider
+  -- receipt and original price must survive recovery and capture.
+  update private.live_desk_quotes set amount_paise=35000 where id=quote_id;
   result := public.claim_direct_desk_order(buyer,quote_id,next_version,'order_DirectS01Fixture');
-  if result->>'order_id' is distinct from 'order_DirectS01Fixture' then
+  if result->>'order_id' is distinct from 'order_DirectS01Fixture'
+    or result->>'amount_paise' is distinct from '35000' then
     raise exception 'Direct order resume replaced the bound order';
   end if;
   result := public.live_desk_checkout('capture',null,
     '{"orderId":"order_DirectS01Fixture","paymentId":"pay_DirectS01Fixture","amount":35000,"currency":"INR","refundedAmount":0}');
   if result->>'status' is distinct from 'confirmed' or result->>'membership' is distinct from 'premium'
+    or result->>'amount_paise' is distinct from '35000'
+    or not exists (select 1 from public.paid_access_entitlements
+      where id=(result->>'entitlement_id')::uuid and price_paise=35000)
     or public.active_desk_order_hold(buyer,quote_id,'order_DirectS01Fixture') then
     raise exception 'Direct checkout did not confirm the pass and consume its hold';
   end if;

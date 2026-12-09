@@ -81,7 +81,8 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
     return reply({ error: live ? "checkout_not_configured" : "test_checkout_not_configured" }, 503);
   }
   const releasedChair = (code?: string) => /^S(0[1-9]|1[0-3])$/.test(code ?? "");
-  const isManualQuote = (q: Quote) => releasedChair(q.chair) && (({ day: 35000, week: 175000, month: 1300000 } as Record<string, number>)[q.unit] === q.amount_paise)
+  const manualQuotePrices: Record<string, number[]> = { day: [35000, 50000], week: [175000, 350000], month: [1300000] };
+  const isManualQuote = (q: Quote) => releasedChair(q.chair) && manualQuotePrices[q.unit]?.includes(q.amount_paise)
     && ((manualPilot && !q.document_id) || q.sealed_revision === "manual-pilot-v1");
   const policyStale = (q: Quote) => live && !directCheckout && !q.order_claimed_at && q.quoted_policy_version !== policyVersion;
   const present = (q: Quote) => ({
@@ -378,6 +379,7 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
         p_member: member, p_quote: q.id, p_policy_version: policyVersion, p_order: q.order_id,
       }).abortSignal(AbortSignal.timeout(10000));
       if (error?.code === "22024") return reply({ mode, ...present(q), paymentBlocked: true });
+      if (error?.code === "PT409" && error.message === "desk_quote_price_changed") throw new Rejected(409, "desk_quote_price_changed");
       if (error?.code === "42501") throw new Rejected(403, "checkout_state_rejected");
       if (["P0002", "22023"].includes(error?.code ?? "")) throw new Rejected(409, "checkout_state_rejected");
       if (error) throw new Rejected(503, "checkout_state_unavailable");

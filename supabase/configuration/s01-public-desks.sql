@@ -17,8 +17,8 @@ begin
   update public.resources set booking_horizon_days=90 where id=chair;
   delete from public.resource_hours where resource_id=chair;
   insert into public.resource_hours(resource_id,day_of_week,opens_at,closes_at)
-    select chair,d,time '09:00',time '17:00' from generate_series(0,6) d;
-  update public.booking_products set price_paise=case unit when 'day' then 35000 when 'week' then 175000 when 'month' then 1300000 end,enabled=true
+    select chair,d,time '09:00',time '17:00' from generate_series(1,6) d;
+  update public.booking_products set price_paise=case unit when 'day' then 50000 when 'week' then 350000 when 'month' then 1300000 end,enabled=true
     where kind='workspace' and (code,unit) in (('workspace-day','day'),('workspace-week','week'),('workspace-month','month'));
 end;
 $$;
