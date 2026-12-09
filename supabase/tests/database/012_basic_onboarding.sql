@@ -15,7 +15,7 @@ select throws_ok($$select public.submit_basic_onboarding('Test Person','+9199999
 reset role;
 update public.onboarding_settings set enabled=true;
 set local role authenticated;
-select throws_ok($$select public.submit_basic_onboarding('Test Person','--------','https://linkedin.com/in/test','1990-01-01','2026-09-26-release-1')$$,'22023','Name, phone and personal LinkedIn profile are required','phone needs at least seven digits');
+select throws_ok($$select public.submit_basic_onboarding('Test Person','--------','https://linkedin.com/in/test','1990-01-01','2026-09-26-release-1')$$,'22023','Include the country code in your mobile number','phone needs at least seven digits');
 select throws_ok($$select public.submit_basic_onboarding('Test Person','+919999999999','https://linkedin.com/in/test',((now() at time zone 'Asia/Kolkata')::date - interval '15 years')::date,'2026-09-26-release-1')$$,'22023','Minimum age is 16','underage applicants rejected');
 select throws_ok($$select public.submit_basic_onboarding('Test Person','+919999999999','https://linkedin.com/company/test',((now() at time zone 'Asia/Kolkata')::date - interval '17 years')::date,'2026-09-26-release-1')$$,'22023','Name, phone and personal LinkedIn profile are required','requires personal LinkedIn path');
 select lives_ok($$select public.submit_basic_onboarding('Test Person','+919999999999','https://linkedin.com/in/test',((now() at time zone 'Asia/Kolkata')::date - interval '17 years')::date,'2026-09-26-release-1')$$,'minor can submit pending application');
