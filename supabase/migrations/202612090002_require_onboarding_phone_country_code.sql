@@ -1,11 +1,13 @@
 -- Current forms send an international number. Legacy local input can reuse
 -- the exact +91 OTP proof on this account, without inferring a country code.
 create function private.onboarding_phone_for_save(p_phone text) returns text
-language plpgsql stable set search_path='' as $$
+language plpgsql set search_path='' as $$
 declare
   v_phone text := private.normalize_membership_phone(p_phone);
   v_local text := btrim(p_phone);
 begin
+  -- Serialize the application write with this account's OTP operation.
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text,100102));
   if v_phone is not null then return v_phone; end if;
 
   if v_local ~ '^[6-9][0-9]{9}$' then
