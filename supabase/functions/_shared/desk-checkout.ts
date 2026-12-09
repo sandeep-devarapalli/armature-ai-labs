@@ -37,6 +37,7 @@ type Quote = {
   status?: string;
   bookingId?: string;
   bookingIds?: string[];
+  bookingStartsAt?: string;
   membership?: string;
   reviewReason?: string;
 };
@@ -57,7 +58,7 @@ function view(q: Quote) {
   return { quoteId: q.id, chair: q.chair, unit: q.unit, start: q.starts_on, end: q.ends_on,
     amountPaise: q.amount_paise, agreementHash: q.agreement_hash, hasAgreement: Boolean(q.document_id),
     orderPending: Boolean(q.order_claimed_at && !q.order_id), hasOrder: Boolean(q.order_id),
-    status: q.status, bookingId: q.bookingId, bookingIds: q.bookingIds, membership: q.membership, reviewReason: q.reviewReason };
+    status: q.status, bookingId: q.bookingId, bookingIds: q.bookingIds, bookingStartsAt: q.bookingStartsAt, membership: q.membership, reviewReason: q.reviewReason };
 }
 export async function handleDeskCheckout(request: Request, mode: "test" | "live"): Promise<Response> {
   const config = modeConfig[mode];
