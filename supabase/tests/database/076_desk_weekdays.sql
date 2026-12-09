@@ -17,6 +17,19 @@ update public.booking_products set price_paise=1001,enabled=true;
 update public.booking_policy_settings set public_desk_calendar_enabled=true;
 select set_config('t.monday',(current_date+14+(8-extract(isodow from current_date)::int))::text,true);
 
+update public.resources set increment_minutes=15 where id='97600000-0000-4000-8000-000000000010';
+select is(private.desk_pass_start('97600000-0000-4000-8000-000000000010',
+  '2026-12-09 09:00+05:30','2026-12-09 08:55+05:30'),'2026-12-09 09:00+05:30'::timestamptz,
+  'Payment before opening keeps the 9 am start');
+select is(private.desk_pass_start('97600000-0000-4000-8000-000000000010',
+  '2026-12-09 09:00+05:30','2026-12-09 16:30+05:30'),'2026-12-09 16:45+05:30'::timestamptz,
+  'A same-day pass starts at the next strictly future slot');
+select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
+  '[2026-12-09 09:00+05:30,2026-12-09 17:00+05:30)',true),'2026-12-09 16:45+05:30'::timestamptz,
+  'Direct Day Pass payment closes at the last possible start');
+select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
+  '[2026-12-09 09:00+05:30,2026-12-09 17:00+05:30)',false),'2026-12-09 09:00+05:30'::timestamptz,
+  'Other desk payments still close at the original start');
 select is((select private.desk_open_days('97600000-0000-4000-8000-000000000010',current_setting('t.monday')::date,current_setting('t.monday')::date+6)),5,'A week holds five open weekdays');
 select is((select available from public.list_bookable_desk_dates('S07','day',current_setting('t.monday')::date+5,current_setting('t.monday')::date+5)),false,'Saturday day pass is not offered');
 select is((select available from public.list_bookable_desk_dates('S07','week',current_setting('t.monday')::date+6,current_setting('t.monday')::date+6)),false,'Week pass cannot start on a Sunday');

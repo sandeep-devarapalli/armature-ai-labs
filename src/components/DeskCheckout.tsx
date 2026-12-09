@@ -20,11 +20,14 @@ type Quote = {
   quoteId: string; amountPaise?: number; policyVersion?: string; hasAgreement?: boolean; manualAgreement?: boolean;
   chair?: string; unit?: Term; start?: string; end?: string;
   approvedAt?: string; customerSigned?: boolean; agreementSigned?: boolean; hasOrder?: boolean; orderPending?: boolean;
-  status?: "confirmed" | "refunded" | "cancelled" | "needs_review"; bookingId?: string; membership?: string; reviewReason?: string;
+  status?: "confirmed" | "refunded" | "cancelled" | "needs_review"; bookingId?: string; bookingStartsAt?: string; membership?: string; reviewReason?: string;
 };
 type Order = { keyId: string; orderId: string; amountPaise: number; currency: string };
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const deskTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true,
+});
 const dateLabel = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 const formatDate = (date: string) => dateLabel.format(new Date(date));
 const dateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -279,12 +282,15 @@ function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolea
 
   if (quote?.status === "confirmed") {
     const chairNumber = quote.chair && /^S(0[1-9]|1[0-3])$/.test(quote.chair) ? Number(quote.chair.slice(1)) : null;
+    const dayStarts = quote.bookingStartsAt
+      ? deskTime.format(new Date(quote.bookingStartsAt)).replace(/:00(?=\s)/, "").replace(/\s+/g, " ")
+      : "9 am";
     return <Section number="01" title="Your booking"><div className="booking-flow desk-booking-receipt">
       <BookingStatusCard kicker="Desk pass" title="Booking confirmed" status="Confirmed" tone="done" reference={reference}
         rows={[
           ...(quote.unit ? [{ label: "Pass", value: ({ day: "Day Pass", week: "Week Pass", month: "Month Pass" })[quote.unit] }] : []),
           ...(quote.start ? [{ label: "Date and hours", value: <>{bookingDates(quote.start, quote.end)}<br />
-            {quote.unit === "day" ? "9 am–5 pm IST" : "Weekdays, 9 am–5 pm IST"}</> }] : []),
+            {quote.unit === "day" ? `${dayStarts}–5 pm IST` : "Weekdays, 9 am–5 pm IST"}</> }] : []),
           ...(quote.chair ? [{ label: "Reserved seat", value: chairNumber ? `S${chairNumber} · Ground floor` : quote.chair }] : []),
           ...(chairNumber ? [{ label: "Fallback if moved", value: `F${chairNumber} · First floor` }] : []),
           ...(typeof quote.amountPaise === "number" ? [{ label: quote.reviewReason === "partial_refund" ? "Original amount paid" : "Amount paid", value: money.format(quote.amountPaise / 100), money: true, total: true }] : []),

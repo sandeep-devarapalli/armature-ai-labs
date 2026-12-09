@@ -124,6 +124,7 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
         <div><dt>Booked seat</dt><dd>{chair ? "S" + seatNumber(chair) + " · Ground floor" : "Choose a seat"}</dd></div>
         <div><dt>Reserved fallback</dt><dd>{chair ? "F" + seatNumber(chair) + " · First floor" : "Shown after selection"}</dd></div>
       </dl>
+      {unit === "day" && date === today && <p>Before opening, your pass starts at 9 am. After opening, it starts at the next 15-minute slot after payment. The last start is 4:45 pm IST.</p>}
       <p>Your matching first-floor seat is reserved for relocation. If you need to move, we’ll tell you. Your booking and hours stay the same.</p>
       <details>
         <summary>See all 13 seat pairs</summary>
