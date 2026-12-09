@@ -8,6 +8,7 @@ import { RentalBooking } from "../components/RentalCheckout";
 import { basicOnboardingAvailable, deskCheckoutAvailable, eventCheckoutAvailable, rentalCheckoutAvailable, venturePassAvailable } from "../config/release";
 import { useAccount } from "../context/AccountContext";
 import { cabins, formatPaise, statusLabel } from "../lib/cabins";
+import { deskPassPrices } from "../lib/desk-pass-prices";
 import { GuestPassBooking } from "./PassPages";
 import { rentalRequest, type RentalProduct } from "../lib/rental-checkout";
 
@@ -67,7 +68,7 @@ export default function BookLabPage() {
   const cabinList = cabins.map(c => { const live = products.find(p => p.kind === "cabin" && p.room === c.room); return c.status === "occupied" && live ? { ...c, depositPaise: live.depositPaise } : c; });
   const rows: Row[] = [
     ...(deskCheckoutAvailable ? [{ id: "desk", name: "Desk pass", summary: "A chair on the lab floor, by the day, week or month.",
-      prices: [`${formatPaise(35000)} / day`, `${formatPaise(175000)} / 7 days`, `${formatPaise(1300000)} / calendar month`], deposit: "None", minimum: "1 day",
+      prices: [`${formatPaise(deskPassPrices.day)} / day`, `${formatPaise(deskPassPrices.week)} / 7 days`, `${formatPaise(deskPassPrices.month)} / calendar month`], deposit: "None", minimum: "1 day",
       cancellation: "48 hours or more before the start: full refund" } as Row] : []),
     ...(basicOnboardingAvailable ? [{ id: "guest", name: "Guest Pass", summary: "Attend an event or meet someone. Staff approval required.",
       prices: ["Free"], deposit: "None", minimum: "1 day", cancellation: "No payment" } as Row] : []),

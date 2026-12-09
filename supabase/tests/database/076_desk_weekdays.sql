@@ -87,5 +87,29 @@ select is((select payload#>>'{sessions,0,id}' from private.booking_notice_outbox
  current_setting('t.move_booking'),'The move updates the original calendar UID once');
 select is((select resource_id from public.bookings where id=current_setting('t.move_booking')::uuid),
  '97600000-0000-4000-8000-000000000010'::uuid,'The original paid booking and entitlement are preserved');
+-- A desk with Saturday hours can be booked on Saturday unless the lab is closed
+-- or the event space is booked. Existing weekday-only sessions remain intact.
+insert into public.resource_hours(resource_id,day_of_week,opens_at,closes_at)
+values('97600000-0000-4000-8000-000000000010',6,time '09:00',time '17:00');
+select set_config('t.saturday',(current_setting('t.monday')::date-2)::text,true);
+select is(public.desk_calendar_chairs(current_setting('t.saturday')::date,'day'),array['S07'],
+  'A released desk is available for a Saturday Day Pass');
+select is(public.desk_calendar_chairs(current_setting('t.saturday')::date,'week'),'{}'::text[],
+  'A Saturday week start cannot overlap an existing weekday allocation');
+select is(public.desk_calendar_chairs(current_setting('t.saturday')::date+1,'day'),'{}'::text[],
+  'Sunday remains closed');
+insert into public.bookings(id,resource_id,member_id,starts_at,ends_at,notes)
+select bid::uuid,'97600000-0000-4000-8000-000000000011','97600000-0000-4000-8000-000000000001',
+  (current_setting('t.saturday')::date+day_offset+time '14:00') at time zone 'Asia/Kolkata',
+  (current_setting('t.saturday')::date+day_offset+time '15:00') at time zone 'Asia/Kolkata','Saturday regression'
+from (values ('97600000-0000-4000-8000-000000000015',0),
+             ('97600000-0000-4000-8000-000000000016',1)) v(bid,day_offset);
+select is(public.desk_calendar_events(current_setting('t.saturday')::date,current_setting('t.saturday')::date+1)
+  ->0->>'blocksDesk','true','A confirmed daytime Saturday event blocks desks');
+select is(public.desk_calendar_events(current_setting('t.saturday')::date,current_setting('t.saturday')::date+1)
+  ->1->>'blocksDesk','false','A Sunday event does not block desk hours');
+select is(public.desk_calendar_chairs(current_setting('t.saturday')::date,'day'),'{}'::text[],
+  'A Saturday event removes affected desks from booking availability');
+
 select * from finish();
 rollback;

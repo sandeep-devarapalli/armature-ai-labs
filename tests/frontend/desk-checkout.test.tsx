@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
+import { DeskAvailabilityCalendar } from "../../src/components/DeskAvailabilityCalendar";
 import DeskCheckoutPage from "../../src/components/DeskCheckout";
 import type { CheckoutOptions } from "../../src/lib/razorpay-checkout";
 
@@ -47,7 +48,7 @@ it("picks a chair on the 3D plan and keeps unoffered chairs unavailable", async 
   expect(blocked).toHaveLength(22);
   expect(blocked).not.toContain("S02");
   expect(blocked).toContain("S14");
-  expect(screen.getByText(/welcome at weekends too when the lab is open, as a bonus/)).toBeInTheDocument();
+  expect(screen.getByText(/Desks can be reserved Monday to Saturday/)).toBeInTheDocument();
   act(() => options.onSeat("S02"));
   expect(screen.getByLabelText("Chair")).toHaveValue("S02");
   await waitFor(() => expect(mock.viewer.selectSeat).toHaveBeenLastCalledWith("S02"));
@@ -280,7 +281,7 @@ it("uses the direct calendar to show event blocking and the matching reserved fa
           endsAt: eventDay + "T13:00:00+05:30", blocksDesk: true }] });
       }
       case "desk_calendar_chairs": return reply({ chairs: body.start === eventDay ? [] : ["S13"] });
-      case "quote": return reply({ quoteId, amountPaise: 35000, policyVersion, directCheckout: true, chair: "S13" });
+      case "quote": return reply({ quoteId, amountPaise: 50000, policyVersion, directCheckout: true, chair: "S13" });
       default: throw new Error("Unexpected " + body.action);
     }
   });
@@ -299,7 +300,9 @@ it("uses the direct calendar to show event blocking and the matching reserved fa
   if (!screen.queryByRole("button", { name: renderDay(openDay) })) fireEvent.click(screen.getByRole("button", { name: "Next month" }));
   fireEvent.click(screen.getByRole("button", { name: renderDay(openDay) }));
   await waitFor(() => expect(screen.getByRole("button", { name: "S13" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "S13" }));
+  expect(await screen.findByText(/Seat S13 selected automatically/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "S13", pressed: true })).toBeEnabled();
+  expect(screen.getByText("₹500")).toBeInTheDocument();
   expect(screen.getByText("F13 · First floor")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Review and pay" }));
   expect(await screen.findByRole("button", { name: "Pay with Razorpay" })).toBeDisabled();
@@ -323,4 +326,32 @@ it("automatically restores a confirmed receipt using only its saved reference", 
   expect(screen.getByText("₹350.00")).toBeInTheDocument();
   expect(mock.invoke.mock.calls.map(([, { body }]) => body)).toEqual([{ action: "status", quoteId }]);
   expect(mock.load).not.toHaveBeenCalled();
+});
+
+it("shows a seven-day range across months and the selected Week Pass seat", async () => {
+  const request = async <T,>(body: object) => (
+    "unit" in body ? { chairs: ["S04", "S06"] } : { events: [] }
+  ) as T;
+  const onQuote = vi.fn();
+  render(<DeskAvailabilityCalendar today="2027-01-29" busy={false} request={request} onQuote={onQuote} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Week Pass" }));
+  fireEvent.click(screen.getByRole("button", { name: "Friday, 29 January" }));
+  const days = within(screen.getByRole("list", { name: "Week Pass dates" })).getAllByRole("listitem");
+  expect(days.map(day => day.querySelector("time")?.dateTime)).toEqual([
+    "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03", "2027-02-04",
+  ]);
+  expect(screen.getByRole("button", { name: "Saturday, 30 January", pressed: true })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Sunday, 31 January, Closed", pressed: true })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  expect(screen.getByRole("button", { name: "Thursday, 4 February", pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Friday, 5 February", pressed: false })).toBeInTheDocument();
+
+  expect(screen.getByText("₹3,500")).toBeInTheDocument();
+  const seat = screen.getByRole("button", { name: "S4" });
+  await waitFor(() => expect(seat).toBeEnabled());
+  fireEvent.click(seat);
+  expect(screen.getByText("S4 · Ground floor")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Review and pay" }));
+  expect(onQuote).toHaveBeenCalledWith("S04", "week", "2027-01-29");
 });

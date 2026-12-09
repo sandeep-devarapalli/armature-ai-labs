@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
+import { formatPaise } from "../lib/cabins";
+import { deskPassPrices } from "../lib/desk-pass-prices";
 
 const seatCodes = Array.from({ length: 13 }, (_, i) => "S" + String(i + 1).padStart(2, "0"));
 const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayLabel = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const eventTime = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdayHeadings = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const dateAt = (date: string) => new Date(date + "T00:00:00Z");
+const weekRangeLabel = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
+const weekDayLabel = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const isSunday = (date: string) => dateAt(date).getUTCDay() === 0;
 const seatNumber = (code: string) => Number(code.slice(1));
 const addDays = (date: string, days: number) => {
   const value = dateAt(date);
@@ -26,7 +31,7 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
   const end = addDays(today, 30);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [date, setDate] = useState("");
-  const [chair, setChair] = useState("");
+  const [chosenChair, setChosenChair] = useState("");
   const [unit, setUnit] = useState<DeskTerm>("day");
   const [events, setEvents] = useState<CalendarEvent[]>();
   const [availability, setAvailability] = useState<{ key: string; chairs: string[] }>();
@@ -35,6 +40,9 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
   const [retry, setRetry] = useState(0);
   const selection = unit + ":" + date;
   const chairs = availability?.key === selection ? availability.chairs : undefined;
+  const autoChair = unit === "day" ? seatCodes.find(code => chairs?.includes(code)) : undefined;
+  const chair = chairs?.includes(chosenChair) ? chosenChair : autoChair ?? "";
+  const weekDays = date && unit === "week" ? Array.from({ length: 7 }, (_, offset) => addDays(date, offset)) : [];
   const lastPassDay = !date || unit === "day" ? date : unit === "week" ? addDays(date, 6)
     : dateAt(date).getUTCDate() === 1 ? addDays(addDays(date, 31).slice(0, 7) + "-01", -1) : date;
   const selectedEvents = events?.filter(event => event.date === date
@@ -72,12 +80,12 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
   }}>
     <div className="desk-calendar-panel">
       <h3>Find an available day</h3>
-      <p>Ground floor · Weekdays, 9 am–5 pm IST · Book up to 30 days ahead</p>
+      <p>Ground floor · Mon–Sat, 9 am–5 pm IST · Book up to 30 days ahead</p>
       <fieldset>
         <legend>Desk pass</legend>
         <div className="desk-calendar-controls">
           {([["day", "Day Pass"], ["week", "Week Pass"], ["month", "Month Pass"]] as const).map(([value, label]) =>
-            <button key={value} type="button" aria-pressed={unit === value} disabled={busy} onClick={() => { setUnit(value); setChair(""); }}>{label}</button>)}
+            <button key={value} type="button" aria-pressed={unit === value} disabled={busy} onClick={() => { if (unit !== value) { setAvailability(undefined); setUnit(value); setChosenChair(""); } }}>{label}</button>)}
         </div>
         {unit === "month" && <p>Month Passes start on the first day of a calendar month.</p>}
       </fieldset>
@@ -87,19 +95,29 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
         <button type="button" disabled={busy || nextMonth > end.slice(0, 7)} onClick={() => setMonth(nextMonth)}>Next <span className="sr-only">month</span></button>
       </div>
       <div className="desk-calendar-grid" aria-label="Booking calendar">
-        {weekdays.map(day => <span key={day}>{day}</span>)}
+        {weekdayHeadings.map(day => <span key={day}>{day}</span>)}
         {Array.from({ length: padding }, (_, i) => <span key={i} aria-hidden="true" />)}
         {visibleDays.map(day => {
           const dayEvents = events?.filter(event => event.date === day) ?? [];
-          const weekend = [0, 6].includes(dateAt(day).getUTCDay());
-          const state = dayEvents.length ? "Event" : weekend ? "Weekend" : "";
+          const sunday = isSunday(day);
+          const inWeek = weekDays.includes(day);
+          const state = dayEvents.length ? "Event" : sunday ? "Closed" : "";
           return <button type="button" key={day} aria-label={dayLabel.format(dateAt(day)) + (state ? ", " + state : "")}
-            aria-pressed={date === day} data-event={dayEvents.length > 0} disabled={busy || (weekend && !dayEvents.length)}
-            onClick={() => { if (day !== date) { setAvailability(undefined); setDate(day); setChair(""); } }}>
+            aria-pressed={date === day || inWeek} data-week-date={inWeek && date !== day || undefined} data-event={dayEvents.length > 0} disabled={busy || (sunday && !dayEvents.length)}
+            onClick={() => { if (day !== date) { setAvailability(undefined); setDate(day); setChosenChair(""); } }}>
             {Number(day.slice(-2))}<small>{state}</small>
           </button>;
         })}
       </div>
+      {!!weekDays.length && <div className="desk-calendar-week">
+        <p>Seven-day pass · Desk reservations Monday to Saturday</p>
+        <ol aria-label="Week Pass dates">
+          {weekDays.map(day => <li key={day}>
+            <time dateTime={day}>{weekDayLabel.format(dateAt(day))}</time>
+            {isSunday(day) && <small>No desk reservation</small>}
+          </li>)}
+        </ol>
+      </div>}
       {selectedEvents.map(event => <div className="desk-calendar-event" key={event.date + event.startsAt + event.endsAt}>
         <strong>{event.title}</strong>
         <p>{event.date !== date && dayLabel.format(dateAt(event.date)) + " · "}Ground floor · {eventTime.format(new Date(event.startsAt))}–{eventTime.format(new Date(event.endsAt))} IST · Confirmed</p>
@@ -107,9 +125,10 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
       </div>)}
       {!!date && <fieldset>
         <legend>Ground floor · S1–S13</legend>
+        {autoChair && <p role="status">{chair === chosenChair ? "Seat selected." : `Seat S${seatNumber(chair)} selected automatically.`} You can choose another available seat.</p>}
         <div className="desk-calendar-controls">
           {seatCodes.map(code => <button key={code} type="button" aria-pressed={chair === code}
-            disabled={busy || !chairs?.includes(code)} onClick={() => setChair(code)}>S{seatNumber(code)}</button>)}
+            disabled={busy || !chairs?.includes(code)} onClick={() => setChosenChair(code)}>S{seatNumber(code)}</button>)}
         </div>
         {!chairs && !seatError && <p role="status">Checking seat availability…</p>}
         {chairs?.length === 0 && <p role="status">No ground-floor seats are available for this pass on the selected date.</p>}
@@ -119,9 +138,10 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
     <aside className="desk-calendar-panel desk-calendar-summary">
       <h3>Your booking</h3>
       <dl>
-        <div><dt>{unit === "day" ? "Reservation" : "Start date"}</dt><dd>{date ? dayLabel.format(dateAt(date)) : "Choose a date"}</dd></div>
-        <div><dt>Total</dt><dd>{({ day: "₹350", week: "₹1,750", month: "₹13,000" })[unit]}</dd></div>
-        <div><dt>Booked seat</dt><dd>{chair ? "S" + seatNumber(chair) + " · Ground floor" : "Choose a seat"}</dd></div>
+        <div><dt>{unit === "week" ? "Pass dates" : unit === "day" ? "Reservation" : "Start date"}</dt>
+          <dd>{weekDays.length ? weekRangeLabel.formatRange(dateAt(date), dateAt(lastPassDay)) : date ? dayLabel.format(dateAt(date)) : "Choose a date"}</dd></div>
+        <div><dt>Total</dt><dd>{formatPaise(deskPassPrices[unit])}</dd></div>
+        <div><dt>Selected seat</dt><dd>{chair ? "S" + seatNumber(chair) + " · Ground floor" : unit === "day" ? "Assigned when available" : "Choose a seat"}</dd></div>
         <div><dt>Reserved fallback</dt><dd>{chair ? "F" + seatNumber(chair) + " · First floor" : "Shown after selection"}</dd></div>
       </dl>
       {unit === "day" && date === today && <p>Before opening, your pass starts at 9 am. After opening, it starts at the next 15-minute slot after payment. The last start is 4:45 pm IST.</p>}

@@ -19,7 +19,7 @@ const legalName = legalEntity.name;
 const labAddress = "1490, 11th Cross, 20th Main Rd, 1st Sector, HSR Layout, Bengaluru, Karnataka 560102";
 const policies = [
   { route: "/contact", title: "Contact Us", Page: ContactPage, digest: "1bbdce7926e34097d5f2e0727437b8480d49914278c31f959868d7284d9e6bea" },
-  { route: "/terms", title: "Terms and Conditions", Page: TermsPage, digest: "7aed5dadecc26a69c277777eef5253588ad2d7d7a5907e2ba73307c8b0e024d5" },
+  { route: "/terms", title: "Terms and Conditions", Page: TermsPage, digest: "c9ad022aed7a3e557f5936b73585a40f2a78b3a2e76c082d01a38b3db07a85cf" },
   { route: "/refund-policy", title: "Cancellation and Refund Policy", Page: RefundPolicyPage, digest: "32e42f95b18e69ff1e4f5d84b1a87bab28f848d9c96089abb59a8230b6039503" },
   { route: "/shipping-policy", title: "Shipping and Delivery Policy", Page: ShippingPolicyPage, digest: "67163c16f6dbdaf3e3918a7cdecc7974432ee1b32c752b785df19032628badd3" }
 ];
@@ -51,7 +51,7 @@ describe("approved legal policies", () => {
     const { container } = render(<MemoryRouter><Page /></MemoryRouter>);
     expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     const content = container.querySelector(".privacy-content")!.textContent!;
-    // Baseline includes owner-approved booking and complaint rules reconciled on 8 November 2026, and the event space hire update approved on 22 November 2026.
+    // Baseline includes owner-approved booking and complaint rules reconciled on 8 November 2026, the 22 November event space update, and Saturday desk reservations approved on 9 December 2026.
     const approvedBody = content.replace(/\s+/g, "")
       .replaceAll(legalName.replace(/\s+/g, ""), "[LEGAL_ENTITY_NAME]")
       .replaceAll(legalEntity.labAddress.formatted.replace(/\s+/g, ""), "[LAB_ADDRESS]");
@@ -144,7 +144,8 @@ describe("approved legal policies", () => {
 it("publishes the approved rental and complaint commitments without adding GST", () => {
   const terms = render(<MemoryRouter><TermsPage /></MemoryRouter>);
   expect(terms.container).toHaveTextContent("not currently GST-registered and do not add GST");
-  expect(terms.container).toHaveTextContent("Weekend visits are welcome when the lab is open, without a reserved desk.");
+  expect(terms.container).toHaveTextContent("Desks can be reserved Monday to Saturday, 9 am to 5 pm IST, subject to disclosed closures.");
+  expect(terms.container).toHaveTextContent("Sunday visits are welcome when the lab is open, without a reserved desk.");
   expect(terms.container).toHaveTextContent("3 months' agreed rent above that amount");
   terms.unmount();
   const contact = render(<MemoryRouter><ContactPage /></MemoryRouter>);

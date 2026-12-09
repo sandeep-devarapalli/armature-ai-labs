@@ -39,6 +39,7 @@ const errors: Record<string, string> = {
   checkout_disabled: "Online desk checkout is currently unavailable.",
   checkout_state_rejected: "The desk or quote is no longer available. Check the latest status before trying again.",
   signed_payment_window_expired: "The payment window has expired. Contact Armature for a fresh agreement.",
+  desk_quote_price_changed: "This quote uses an earlier price. Choose another desk pass to review the current price.",
   policy_version_changed: "The checkout policies have changed. Check agreement or payment status and review the current policies before paying.",
   agreement_binding_mismatch: "Armature needs to review this agreement before you can continue.",
 };
@@ -290,7 +291,7 @@ function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolea
         rows={[
           ...(quote.unit ? [{ label: "Pass", value: ({ day: "Day Pass", week: "Week Pass", month: "Month Pass" })[quote.unit] }] : []),
           ...(quote.start ? [{ label: "Date and hours", value: <>{bookingDates(quote.start, quote.end)}<br />
-            {quote.unit === "day" ? `${dayStarts}–5 pm IST` : "Weekdays, 9 am–5 pm IST"}</> }] : []),
+            {quote.unit === "day" ? `${dayStarts}–5 pm IST` : "9 am–5 pm IST on reserved dates"}</> }] : []),
           ...(quote.chair ? [{ label: "Reserved seat", value: chairNumber ? `S${chairNumber} · Ground floor` : quote.chair }] : []),
           ...(chairNumber ? [{ label: "Fallback if moved", value: `F${chairNumber} · First floor` }] : []),
           ...(typeof quote.amountPaise === "number" ? [{ label: quote.reviewReason === "partial_refund" ? "Original amount paid" : "Amount paid", value: money.format(quote.amountPaise / 100), money: true, total: true }] : []),
@@ -348,7 +349,7 @@ function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolea
       if (!available?.dates.some(row => row.available && row.booking_date === start)) return;
       void run(() => createQuote(chair, unit, start));
     }}>
-      <Field label="Desk pass" hint="Passes cover Monday to Friday, 9 am to 5 pm. You are welcome at weekends too when the lab is open, as a bonus; weekend seats are not reserved."><select value={unit} disabled={busy} onChange={event => { setUnit(event.target.value as Term); setStart(""); }}>
+      <Field label="Desk pass" hint="Desks can be reserved Monday to Saturday, 9 am to 5 pm IST, subject to closures."><select value={unit} disabled={busy} onChange={event => { setUnit(event.target.value as Term); setStart(""); }}>
         {Object.entries(terms).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></Field>
       <Field label="Chair"><select value={chair} disabled={busy || (!available && !chair)} onChange={event => { setChair(event.target.value); setStart(""); }}>
