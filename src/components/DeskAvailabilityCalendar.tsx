@@ -19,20 +19,33 @@ const addDays = (date: string, days: number) => {
 };
 
 type CalendarEvent = { date: string; title: string; startsAt: string; endsAt: string; blocksDesk: boolean };
-type DeskTerm = "day" | "week" | "month";
+export type DeskTerm = keyof typeof deskPassPrices;
+const passOptions = [["day", "Day Pass"], ["week", "Week Pass"], ["month", "Month Pass"], ["bronze", "Bronze Pass"]] as const;
+
+function endOfTerm(start: string, months: number) {
+  const date = dateAt(start);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+  date.setUTCDate(Math.min(day, monthEnd.getUTCDate()) - 1);
+  return date.toISOString().slice(0, 10);
+}
 type Props = {
   today: string;
+  initialUnit?: DeskTerm;
+  bronzeAvailable?: boolean;
   busy: boolean;
   request: <T>(input: object) => Promise<T>;
   onQuote: (chair: string, unit: DeskTerm, start: string) => void;
 };
 
-export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Props) {
+export function DeskAvailabilityCalendar({ today, initialUnit = "day", bronzeAvailable = false, busy, request, onQuote }: Props) {
   const end = addDays(today, 30);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [date, setDate] = useState("");
   const [chosenChair, setChosenChair] = useState("");
-  const [unit, setUnit] = useState<DeskTerm>("day");
+  const [unit, setUnit] = useState<DeskTerm>(initialUnit);
   const [events, setEvents] = useState<CalendarEvent[]>();
   const [availability, setAvailability] = useState<{ key: string; chairs: string[] }>();
   const [eventError, setEventError] = useState("");
@@ -40,11 +53,11 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
   const [retry, setRetry] = useState(0);
   const selection = unit + ":" + date;
   const chairs = availability?.key === selection ? availability.chairs : undefined;
-  const autoChair = unit === "day" ? seatCodes.find(code => chairs?.includes(code)) : undefined;
+  const autoChair = unit === "day" || unit === "bronze" ? seatCodes.find(code => chairs?.includes(code)) : undefined;
   const chair = chairs?.includes(chosenChair) ? chosenChair : autoChair ?? "";
   const weekDays = date && unit === "week" ? Array.from({ length: 7 }, (_, offset) => addDays(date, offset)) : [];
   const lastPassDay = !date || unit === "day" ? date : unit === "week" ? addDays(date, 6)
-    : dateAt(date).getUTCDate() === 1 ? addDays(addDays(date, 31).slice(0, 7) + "-01", -1) : date;
+    : endOfTerm(date, unit === "bronze" ? 3 : 1);
   const selectedEvents = events?.filter(event => event.date === date
     || (event.blocksDesk && event.date > date && !!date && event.date <= lastPassDay)) ?? [];
 
@@ -84,10 +97,11 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
       <fieldset>
         <legend>Desk pass</legend>
         <div className="desk-calendar-controls">
-          {([["day", "Day Pass"], ["week", "Week Pass"], ["month", "Month Pass"]] as const).map(([value, label]) =>
+          {passOptions.filter(([value]) => value !== "bronze" || bronzeAvailable || initialUnit === "bronze").map(([value, label]) =>
             <button key={value} type="button" aria-pressed={unit === value} disabled={busy} onClick={() => { if (unit !== value) { setAvailability(undefined); setUnit(value); setChosenChair(""); } }}>{label}</button>)}
         </div>
-        {unit === "month" && <p>Month Passes start on the first day of a calendar month.</p>}
+        {unit === "month" && <p>One month from your selected start date.</p>}
+        {unit === "bronze" && <p>One seat for three months from your selected start date.</p>}
       </fieldset>
       <div className="desk-calendar-month">
         <button type="button" disabled={busy || previousMonth < today.slice(0, 7)} onClick={() => setMonth(previousMonth)}>Previous <span className="sr-only">month</span></button>
@@ -131,17 +145,17 @@ export function DeskAvailabilityCalendar({ today, busy, request, onQuote }: Prop
             disabled={busy || !chairs?.includes(code)} onClick={() => setChosenChair(code)}>S{seatNumber(code)}</button>)}
         </div>
         {!chairs && !seatError && <p role="status">Checking seat availability…</p>}
-        {chairs?.length === 0 && <p role="status">No ground-floor seats are available for this pass on the selected date.</p>}
+        {chairs?.length === 0 && <p role="status">No ground-floor seats are available for this pass from the selected date.</p>}
       </fieldset>}
       {(eventError || seatError) && <div role="alert"><p>{eventError || seatError}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Retry availability</button></div>}
     </div>
     <aside className="desk-calendar-panel desk-calendar-summary">
       <h3>Your booking</h3>
       <dl>
-        <div><dt>{unit === "week" ? "Pass dates" : unit === "day" ? "Reservation" : "Start date"}</dt>
-          <dd>{weekDays.length ? weekRangeLabel.formatRange(dateAt(date), dateAt(lastPassDay)) : date ? dayLabel.format(dateAt(date)) : "Choose a date"}</dd></div>
+        <div><dt>{unit === "day" ? "Reservation" : "Pass dates"}</dt>
+          <dd>{date && unit !== "day" ? weekRangeLabel.formatRange(dateAt(date), dateAt(lastPassDay)) : date ? dayLabel.format(dateAt(date)) : "Choose a date"}</dd></div>
         <div><dt>Total</dt><dd>{formatPaise(deskPassPrices[unit])}</dd></div>
-        <div><dt>Selected seat</dt><dd>{chair ? "S" + seatNumber(chair) + " · Ground floor" : unit === "day" ? "Assigned when available" : "Choose a seat"}</dd></div>
+        <div><dt>Selected seat</dt><dd>{chair ? "S" + seatNumber(chair) + " · Ground floor" : unit === "day" || unit === "bronze" ? "Assigned when available" : "Choose a seat"}</dd></div>
         <div><dt>Reserved fallback</dt><dd>{chair ? "F" + seatNumber(chair) + " · First floor" : "Shown after selection"}</dd></div>
       </dl>
       {unit === "day" && date === today && <p>Before opening, your pass starts at 9 am. After opening, it starts at the next 15-minute slot after payment. The last start is 4:45 pm IST.</p>}

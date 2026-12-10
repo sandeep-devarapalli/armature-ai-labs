@@ -236,3 +236,27 @@
   .join-golden .golden-pass-card { justify-self: start; }
   .book-table.book-access-table tbody tr { grid-template-columns: 1fr; }
 }
+
+.book-table.book-access-table tbody tr.book-row-bronze {
+  color: #fff4e6;
+  background:
+    repeating-radial-gradient(ellipse at 100% 50%, transparent 0 12px, #f7cf9b21 13px 14px),
+    linear-gradient(112deg, #40271d, #64402f 72%, #794b35);
+  background-size: min(30%, 300px) 100%, 100% 100%;
+  background-position: right center, center;
+  background-repeat: no-repeat;
+}
+.book-table.book-access-table .book-row-bronze th strong,
+.book-table.book-access-table .book-row-bronze .book-price { color: #fff4e6; }
+.book-table.book-access-table .book-row-bronze small { color: #f5e2cf; }
+.book-row-bronze .button.button-quiet { color: #fff4e6; background: #382219; border-color: #c49373; }
+.book-row-bronze .button.button-quiet:hover { color: #fff4e6; background: #281a13; }
+.book-table.book-access-table .book-row-annual th strong,
+.book-table.book-access-table .book-row-annual .book-price { color: var(--pass-ink); }
+.book-table.book-access-table .book-row-annual small { color: var(--pass-copy); }
+.book-row-annual .button.button-quiet {
+  color: var(--pass-ink);
+  background: var(--pass-button);
+  border-color: var(--pass-border);
+}
+.book-row-annual .button.button-quiet:hover { color: var(--pass-ink); background: var(--pass-button-hover); }

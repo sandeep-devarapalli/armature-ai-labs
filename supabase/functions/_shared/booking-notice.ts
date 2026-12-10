@@ -8,7 +8,7 @@ export const bookingReviewInbox = "hello@armatureailabs.com";
 
 export type BookingSession = { id: string; startsAt: string; endsAt: string };
 type CustomerBookingNotice = {
-  kind: "day" | "week" | "month" | "guest" | "cabin" | "equipment" | "event";
+  kind: "day" | "week" | "month" | "bronze" | "guest" | "cabin" | "equipment" | "event";
   reference: string;
   stage: "received" | "alternate" | "signing" | "payment_due" | "deposit_verified" | "confirmed" | "updated" | "cancelled" | "declined";
   sessions?: BookingSession[];
@@ -27,7 +27,7 @@ type VentureNotice = { reference: string } & (
 type BookingNotice = CustomerBookingNotice | EventApprovalNotice | GoldenApplicationNotice | VentureNotice;
 
 const titles = {
-  day: "Day Pass", week: "Week Pass", month: "Month Pass", guest: "Guest Pass",
+  day: "Day Pass", week: "Week Pass", month: "Month Pass", bronze: "Bronze Pass", guest: "Guest Pass",
   cabin: "Cabin Booking", equipment: "Equipment Booking", event: "Event Booking",
 };
 const stages = {
@@ -133,7 +133,7 @@ export function bookingNotice(
   }
   const url = new URL("https://armatureailabs.com/bookings/");
   url.searchParams.set("item", input.kind === "guest" ? "guest" : input.kind === "cabin"
-    ? "cabin" : input.kind === "equipment" ? "kit" : input.kind === "event" ? "event" : "desk");
+    ? "cabin" : input.kind === "equipment" ? "kit" : input.kind === "event" ? "event" : input.kind === "bronze" ? "bronze" : "desk");
   url.hash = "steps";
   return {
     subject: `${title} · ${stages[input.stage]} · ${labName}`,

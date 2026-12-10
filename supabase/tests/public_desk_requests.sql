@@ -97,10 +97,10 @@ begin
   foreach pass in array array['week','month'] loop
     pass_chair := case pass when 'month' then 'S02' else 'S01' end;
     if pass='month' then
-      select booking_date into pass_start from public.list_bookable_desk_dates(pass_chair,pass,today,today+30) where available
-        order by booking_date limit 1;
-      -- After 09:00 on the first of a 31-day month there is no available monthly start in the window.
-      continue when pass_start is null;
+      select booking_date into strict pass_start
+      from public.list_bookable_desk_dates(pass_chair,pass,today+24,today+30)
+      where available and extract(day from booking_date)<>1
+      order by booking_date desc limit 1;
     else
       pass_start := start_date+1;
     end if;
@@ -282,6 +282,61 @@ begin
     or result->>'memberId' is distinct from buyer::text then
     raise exception 'Protected desk details did not match the selected request';
   end if;
+  -- Bronze traverses the same order and capture flow as the other passes.
+  if private.desk_pass_last_day('month','2027-01-31')<>'2027-02-27'::date
+    or private.desk_pass_last_day('bronze','2027-08-31')<>'2027-11-29'::date then
+    raise exception 'Desk anniversary was not clamped and exclusive';
+  end if;
+  if (public.live_desk_checkout('availability',buyer,jsonb_build_object('unit','bronze'))->'chairs')<>'[]'::jsonb then
+    raise exception 'Disabled Bronze product disclosed checkout availability';
+  end if;
+  update public.booking_products set enabled=true where code='workspace-bronze';
+  update private.booking_notice_settings set enabled=true;
+  delete from public.resource_hours where resource_id=(select resource_id from public.booking_inventory where code='S01')
+    and day_of_week=0;
+  select booking_date into strict pass_start from public.list_bookable_desk_dates('S01','bronze',today+24,today+30)
+    where available order by booking_date desc limit 1;
+  if extract(isodow from pass_start)=7
+    or exists(select 1 from public.list_bookable_desk_dates('S01','bronze',today+31,today+31) where available)
+    or not exists(select 1 from public.list_bookable_desk_dates('S01','month',pass_start-6,pass_start)
+      where available and extract(day from booking_date)<>1) then
+    raise exception 'Flexible desk starts did not preserve opening and calendar limits';
+  end if;
+  pass_quote := public.live_desk_checkout('quote',buyer,jsonb_build_object('chair','S01','unit','bronze','start',pass_start));
+  if pass_quote->>'amount_paise' is distinct from '3100000'
+    or (pass_quote->>'ends_on')::date is distinct from (pass_start+interval '3 months')::date-1 then
+    raise exception 'Bronze quote did not bind the agreed price and three-month term';
+  end if;
+  quote_id := (pass_quote->>'id')::uuid;
+  perform public.claim_direct_desk_order(buyer,quote_id,next_version);
+  perform public.live_desk_checkout('bind_order',buyer,jsonb_build_object('quoteId',quote_id,'orderId','order_BronzeS01Fixture'));
+  result := public.live_desk_checkout('capture',null,
+    '{"orderId":"order_BronzeS01Fixture","paymentId":"pay_BronzeS01Fixture","amount":3100000,"currency":"INR","refundedAmount":0}');
+  select count(*) into expected_days
+    from generate_series(pass_start::timestamp,(pass_quote->>'ends_on')::date::timestamp,interval '1 day') days(day)
+    where extract(isodow from day)<>7;
+  if result->>'status' is distinct from 'confirmed' or result->>'membership' is distinct from 'premium'
+    or jsonb_array_length(result->'bookingIds') is distinct from expected_days
+    or not exists(select 1 from public.workspace_pass_allocations
+      where product_id=(select id from public.booking_products where code='workspace-bronze')
+        and period=daterange(pass_start,(pass_start+interval '3 months')::date,'[)') and released_at is null)
+    or not exists(select 1 from public.bookings b join public.resources r on r.id=b.resource_id
+      where b.id in (select value::uuid from jsonb_array_elements_text(result->'bookingIds'))
+        and b.starts_at>now()+make_interval(days=>r.booking_horizon_days))
+    or (public.list_booking_history(buyer,quote_id)->'bookings'->0->>'title') is distinct from 'Bronze Pass'
+    or not exists(select 1 from private.booking_notice_outbox n where n.aggregate_id=quote_id
+      and n.kind='bronze' and n.stage='confirmed' and jsonb_array_length(n.payload->'sessions')=expected_days)
+    or not exists(select 1 from private.billing_operations i where i.source_id=quote_id
+      and i.kind='invoice_create' and i.amount_paise=3100000 and i.payload#>>'{items,0,name}' like 'Bronze Pass (%)') then
+    raise exception 'Bronze capture did not retain one desk across its whole term';
+  end if;
+  perform public.live_desk_checkout('refund',null,
+    '{"orderId":"order_BronzeS01Fixture","paymentId":"pay_BronzeS01Fixture","amount":3100000,"currency":"INR","refundedAmount":3100000}');
+  if (select count(*) from private.booking_notice_outbox n where n.aggregate_id=quote_id
+      and n.kind='bronze' and n.stage='cancelled' and jsonb_array_length(n.payload->'sessions')=1)<>expected_days then
+    raise exception 'Bronze cancellation notices did not preserve the booking session IDs';
+  end if;
+  quote_id := (quote->>'id')::uuid;
   begin
     perform public.desk_request_admin_detail(buyer,quote_id);
     raise exception 'A non-admin retrieved protected desk details';

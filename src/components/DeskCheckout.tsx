@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { accountMembershipLevelsEnabled, useAccount } from "../context/AccountContext";
 import { legalEntity } from "../data/legalEntity";
 import { useApp } from "../context/AppContext";
-import { memberPlatformAvailable, rentalCheckoutAvailable } from "../config/release";
+import { bronzePassAvailable, memberPlatformAvailable, rentalCheckoutAvailable } from "../config/release";
 import { loadRazorpayCheckout, type CheckoutInstance, type CheckoutResult } from "../lib/razorpay-checkout";
 import { supabase } from "../lib/supabase";
 import { BookingSteps } from "./BookingSteps";
@@ -12,7 +12,7 @@ import { DeskChairMap } from "./DeskChairMap";
 import { BookingStatusCard, bookingDates, type BookingTone } from "./BookingStatusCard";
 import { Field, PageHeader, Section } from "./Primitives";
 
-const terms = { day: "Day pass", week: "Week pass", month: "Monthly desk" };
+const terms = { day: "Day pass", week: "Week pass", month: "Monthly desk", bronze: "Bronze Pass" };
 type Term = keyof typeof terms;
 type Availability = { directCheckout?: boolean; chairs: string[]; dates: { booking_date: string; available: boolean }[] };
 type Quote = {
@@ -77,12 +77,12 @@ export default function DeskCheckoutPage() {
 }
 
 // The desk checkout with its sign-in and verification gate, without a page header, so the bookings page can embed it.
-export function DeskBooking() {
+export function DeskBooking({ initialUnit = "day" }: { initialUnit?: Term }) {
   const { account, signedIn, loading, error, refresh } = useAccount();
   const { pathname, search } = useLocation();
   const verified = accountMembershipLevelsEnabled(account)
     && (account?.membership_level === "verified" || account?.membership_level === "premium");
-  return signedIn && account?.user_id ? <DeskCheckout key={account.user_id} memberId={account.user_id} canBook={verified} /> : <Section number="01" title="Sign in and verify">
+  return signedIn && account?.user_id ? <DeskCheckout key={`${account.user_id}:${initialUnit}`} memberId={account.user_id} canBook={verified} initialUnit={initialUnit} /> : <Section number="01" title="Sign in and verify">
     {loading ? <p role="status">Checking your account…</p>
       : error ? <><p role="alert">{error}</p><button type="button" className="button button-quiet" onClick={() => void refresh()}>Check account status</button></>
       : !signedIn ? <Link className="button button-primary" to={"/auth?next=" + encodeURIComponent(pathname + search)}>Sign in to book</Link>
@@ -90,7 +90,7 @@ export function DeskBooking() {
   </Section>;
 }
 
-function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolean }) {
+function DeskCheckout({ memberId, canBook, initialUnit }: { memberId: string; canBook: boolean; initialUnit: Term }) {
   const { refresh: refreshMembership } = useAccount();
   const { refresh: refreshBookings } = useApp();
   const storageKey = "armature-desk-quote-v1:" + memberId;
@@ -289,7 +289,7 @@ function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolea
     return <Section number="01" title="Your booking"><div className="booking-flow desk-booking-receipt">
       <BookingStatusCard kicker="Desk pass" title="Booking confirmed" status="Confirmed" tone="done" reference={reference}
         rows={[
-          ...(quote.unit ? [{ label: "Pass", value: ({ day: "Day Pass", week: "Week Pass", month: "Month Pass" })[quote.unit] }] : []),
+          ...(quote.unit ? [{ label: "Pass", value: ({ day: "Day Pass", week: "Week Pass", month: "Month Pass", bronze: "Bronze Pass" })[quote.unit] }] : []),
           ...(quote.start ? [{ label: "Date and hours", value: <>{bookingDates(quote.start, quote.end)}<br />
             {quote.unit === "day" ? `${dayStarts}–5 pm IST` : "9 am–5 pm IST on reserved dates"}</> }] : []),
           ...(quote.chair ? [{ label: "Reserved seat", value: chairNumber ? `S${chairNumber} · Ground floor` : quote.chair }] : []),
@@ -342,15 +342,16 @@ function DeskCheckout({ memberId, canBook }: { memberId: string; canBook: boolea
         <button className="button button-quiet" disabled={busy}>Resume booking</button>
       </form>
     </details>}
-    {choosing && !canBook ? <><p>Desk passes require Verified membership.</p><Link className="button button-primary" to="/onboarding">View membership</Link></> : choosing && directCheckout ? <DeskAvailabilityCalendar today={today} busy={busy} request={request}
+    {choosing && !canBook ? <><p>Desk passes require Verified membership.</p><Link className="button button-primary" to="/onboarding">View membership</Link></> : choosing && directCheckout ? <DeskAvailabilityCalendar today={today} initialUnit={initialUnit} bronzeAvailable={bronzePassAvailable === true} busy={busy} request={request}
       onQuote={(selectedChair, selectedUnit, selectedDate) => void run(() => createQuote(selectedChair, selectedUnit, selectedDate))} />
+      : choosing && initialUnit === "bronze" ? <p role="status">{calendarError || (available ? "Bronze Pass checkout is currently unavailable." : "Checking Bronze Pass availability…")}</p>
       : choosing ? <form className="booking-form" onSubmit={event => {
       event.preventDefault();
       if (!available?.dates.some(row => row.available && row.booking_date === start)) return;
       void run(() => createQuote(chair, unit, start));
     }}>
       <Field label="Desk pass" hint="Desks can be reserved Monday to Saturday, 9 am to 5 pm IST, subject to closures."><select value={unit} disabled={busy} onChange={event => { setUnit(event.target.value as Term); setStart(""); }}>
-        {Object.entries(terms).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(terms).filter(([key]) => key !== "bronze").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></Field>
       <Field label="Chair"><select value={chair} disabled={busy || (!available && !chair)} onChange={event => { setChair(event.target.value); setStart(""); }}>
         <option value="">Choose a chair</option>

@@ -446,7 +446,7 @@ export function JoinPage() {
       {levelsEnabled && <section className="section" id="premium-plans"><div className="wrap"><h2>Explore Premium plans</h2><p>You can stay Basic or Verified for free. An active qualifying subscription gives Verified members Premium status for its term.</p><div className="process-list">{[
         ["Day pass", "A flexi desk for your selected day, 9 am–5 pm."],
         ["Week pass", "Flexi desk access for seven consecutive days, during pass hours."],
-        ["Monthly reserved desk", "Your reserved desk from the first to the last day of the calendar month."],
+        ["Monthly reserved desk", "Your reserved desk for one month from your selected start date."],
         ["Monthly team cabin", "Request a quote for a whole team cabin; available capacities and prices are on the bookings page."]
        ].map(([name, detail], index) => <div className="process-row" key={name}><span className="mono">0{index + 1}</span><h3>{name}</h3><p>{detail}</p></div>)}</div><p>Equipment is charged separately and requires verification, matching workspace access and any required training.</p><Link to="/bookings/">See current booking options</Link></div></section>}
       <Section number="02" title={memberPlatformAvailable ? "What members can reserve" : basicOnly ? "Workspace and equipment" : "Planned member spaces"} lede={basicOnly ? "The bookings page shows current availability, operating rules and any required safety induction." : "Check resource availability, operating rules and any required safety induction."} dark>
