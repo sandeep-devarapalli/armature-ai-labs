@@ -5953,3 +5953,28 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
   .my-bookings-group li a { grid-column: 1 / -1; justify-self: start; }
 }
 .my-bookings-payment { justify-items: start; }
+
+.desk-calendar-layout { --desk-accent: #365743; --desk-fill: #e0eae2; --desk-on-accent: #fff; grid-template-columns: minmax(0, 1fr) minmax(16rem, .42fr); gap: clamp(1rem, 4vw, 3.5rem); }
+.desk-calendar-layout[data-pass="bronze"] { --desk-accent: #854521; --desk-fill: #f3dfce; }
+[data-theme="dark"] .desk-calendar-layout { --desk-accent: #9fbd9e; --desk-fill: #303e33; --desk-on-accent: #171613; }
+[data-theme="dark"] .desk-calendar-layout[data-pass="bronze"] { --desk-accent: #deb08b; --desk-fill: #452f23; }
+.desk-calendar-panel { border: 0; padding: 0; }
+.desk-calendar-summary { position: sticky; top: 5.5rem; background: var(--surface, var(--paper)); border-top: 3px solid var(--desk-accent); padding: clamp(1rem, 3vw, 1.5rem); }
+.desk-calendar-summary dl > div { border-color: var(--hair); }
+.desk-calendar-panel button:not(.button) { border-color: var(--hair-strong); }
+.desk-calendar-panel button[aria-pressed="true"], .desk-calendar-week li[data-first] { background: var(--desk-accent); color: var(--desk-on-accent); }
+.desk-calendar-grid button[data-term-date] { background: var(--desk-fill); color: var(--ink); }
+.desk-calendar-week li { background: var(--desk-fill); }
+.desk-calendar-week li[data-closed], .desk-term-grid time[data-closed] { background: repeating-linear-gradient(135deg, var(--hair) 0 3px, transparent 3px 7px); color: var(--ink); }
+.desk-term { border-top: 1px solid var(--hair); margin-top: 1.5rem; padding-top: 1rem; }
+.desk-term h4 { margin: 0; font: 700 1.25rem/1.2 "Helvetica Neue", sans-serif; }
+.desk-term-months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.desk-term-month { border-top: 1px solid var(--hair); background: var(--surface, var(--paper)); padding: .6rem; }
+.desk-term-month h5 { font-size: .875rem; margin: 0 0 .5rem; }
+.desk-term-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; font-size: .68rem; }
+.desk-term-grid time { padding-block: .27rem; }
+.desk-term-grid time[data-covered] { background: var(--desk-fill); }
+.desk-term-grid time[data-covered][data-closed] { background: repeating-linear-gradient(135deg, var(--hair) 0 3px, var(--desk-fill) 3px 7px); }
+.desk-term-grid time[data-boundary]:not([data-closed]) { color: var(--desk-on-accent); background: var(--desk-accent); }
+@media (max-width: 760px) { .desk-calendar-layout { grid-template-columns: minmax(0, 1fr); } .desk-calendar-summary { position: static; } }
+@media (max-width: 480px) { .desk-term-months { grid-template-columns: 1fr; } }

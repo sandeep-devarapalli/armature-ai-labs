@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { GoldenPassCheckout } from "../components/GoldenPassCheckout";
+import { GoldenPassCheckout, GoldenTermOverview } from "../components/GoldenPassCheckout";
 import { Field } from "../components/Primitives";
 import { supabase } from "../lib/supabase";
 import { useAccount } from "../context/AccountContext";
@@ -107,7 +107,7 @@ export function GoldenPassPage() {
       <div>
         <h1>Golden Pass</h1>
         <p>Make the lab part of your year. Come in any day during daytime hours, book equipment with priority, and build alongside other members.</p>
-        <div className="golden-price"><strong>₹1,00,000</strong> <span>for 12 months</span></div>
+        <div className="golden-price"><strong>₹1,00,000</strong> <span>for 365 days</span></div>
         <a className="button button-primary" href="#apply">Review membership</a>
       </div>
       <figure>
@@ -143,11 +143,12 @@ export function GoldenPassPage() {
         {checkoutEnabled ? <>
           <dl>
             <div><dt>One-time payment</dt><dd>₹1,00,000</dd></div>
-            <div><dt>Membership term</dt><dd>12 months from Razorpay confirmation</dd></div>
+            <div><dt>Membership term</dt><dd>365 days from Razorpay confirmation</dd></div>
             <div><dt>Refund requests</dt><dd>Within 30 days of payment</dd></div>
           </dl>
           <p>Staff reviews refund requests. Approved refunds go back to the original payment method.</p>
         </> : <p>Staff reviews your application and contacts you about payment and activation.</p>}
+        {(!signedIn || !checkoutEnabled) && <GoldenTermOverview />}
       </div>
       <div className="golden-enrollment">
         {loading ? <p role="status">Loading your account…</p>

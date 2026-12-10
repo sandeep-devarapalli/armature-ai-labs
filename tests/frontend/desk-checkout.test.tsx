@@ -287,7 +287,7 @@ it("uses the direct calendar to show event blocking and the matching reserved fa
   });
   mock.invoke.mockImplementation((_, { body }) => actions(body));
   renderPage();
-  await screen.findByText("Find an available day");
+  await screen.findByRole("heading", { name: "Choose a start date" });
   await waitFor(() => expect(eventDay).not.toBe(""));
   const renderDay = (day: string) => new Intl.DateTimeFormat("en-IN", {
     weekday: "long", day: "numeric", month: "long", timeZone: "UTC",

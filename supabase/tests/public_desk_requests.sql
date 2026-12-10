@@ -336,6 +336,50 @@ begin
       and n.kind='bronze' and n.stage='cancelled' and jsonb_array_length(n.payload->'sessions')=1)<>expected_days then
     raise exception 'Bronze cancellation notices did not preserve the booking session IDs';
   end if;
+  -- Exercise real same-day claims when the transaction runs during IST desk hours.
+  if (clock_timestamp() at time zone 'Asia/Kolkata')::time between time '09:00' and time '16:40' then
+    insert into public.resources(id,location_id,slug,name,kind,capacity,max_duration_minutes,booking_horizon_days,active,reservable)
+    values('e3000000-0000-4000-8000-000000000006','e2000000-0000-4000-8000-000000000001',
+      'desk-s03-same-day','Synthetic same-day S03','workspace',1,480,90,true,true),
+      ('e3000000-0000-4000-8000-000000000007','e2000000-0000-4000-8000-000000000001',
+      'desk-s04-same-day','Synthetic same-day S04','workspace',1,480,90,true,true);
+    insert into public.resource_booking_policies(resource_id,kind)
+    values('e3000000-0000-4000-8000-000000000006','workspace'),('e3000000-0000-4000-8000-000000000007','workspace');
+    delete from public.booking_inventory where code in ('S03','S04');
+    insert into public.booking_inventory(resource_id,code,floor,room)
+    values('e3000000-0000-4000-8000-000000000006','S03','GF','GF-10'),
+      ('e3000000-0000-4000-8000-000000000007','S04','GF','GF-10');
+    insert into public.resource_hours(resource_id,day_of_week,opens_at,closes_at)
+    select i.resource_id,d,time '09:00',time '17:00'
+    from public.booking_inventory i cross join generate_series(0,6) d where i.code in ('S03','S04');
+
+    foreach pass in array array['week','month'] loop
+      pass_chair := case pass when 'week' then 'S03' else 'S04' end;
+      pass_quote := public.live_desk_checkout('quote',buyer,jsonb_build_object('chair',pass_chair,'unit',pass,'start',today));
+      quote_id := (pass_quote->>'id')::uuid;
+      perform public.claim_direct_desk_order(buyer,quote_id,next_version);
+      perform public.live_desk_checkout('bind_order',buyer,jsonb_build_object('quoteId',quote_id,'orderId','order_SameDay'||pass));
+      if not public.active_desk_order_hold(buyer,quote_id,'order_SameDay'||pass)
+        or not exists(select 1 from private.checkout_inventory_holds h where h.quote_id=(pass_quote->>'id')::uuid
+          and expires_at<=((today+time '16:45') at time zone 'Asia/Kolkata')) then
+        raise exception 'Same-day % hold did not end at the first-day cutoff',pass;
+      end if;
+      result := public.live_desk_checkout('capture',null,jsonb_build_object('orderId','order_SameDay'||pass,
+        'paymentId','pay_SameDay'||pass,'amount',(pass_quote->>'amount_paise')::bigint,'currency','INR','refundedAmount',0));
+      if result->>'status' is distinct from 'confirmed'
+        or not exists(select 1 from public.bookings b
+          where b.id=(result->>'bookingId')::uuid and b.starts_at>now()
+            and (b.starts_at at time zone 'Asia/Kolkata')::date=today
+            and (b.ends_at at time zone 'Asia/Kolkata')::time=time '17:00')
+        or exists(select 1 from public.bookings b
+          where b.id in (select value::uuid from jsonb_array_elements_text(result->'bookingIds'))
+            and (b.starts_at at time zone 'Asia/Kolkata')::date>today
+            and (b.starts_at at time zone 'Asia/Kolkata')::time<>time '09:00') then
+        raise exception 'Same-day % did not adjust only the first session',pass;
+      end if;
+    end loop;
+    raise notice 'Same-day Week and Month direct checkout and future sessions passed';
+  end if;
   quote_id := (quote->>'id')::uuid;
   begin
     perform public.desk_request_admin_detail(buyer,quote_id);

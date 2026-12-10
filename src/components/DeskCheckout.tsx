@@ -291,7 +291,9 @@ function DeskCheckout({ memberId, canBook, initialUnit }: { memberId: string; ca
         rows={[
           ...(quote.unit ? [{ label: "Pass", value: ({ day: "Day Pass", week: "Week Pass", month: "Month Pass", bronze: "Bronze Pass" })[quote.unit] }] : []),
           ...(quote.start ? [{ label: "Date and hours", value: <>{bookingDates(quote.start, quote.end)}<br />
-            {quote.unit === "day" ? `${dayStarts}–5 pm IST` : "9 am–5 pm IST on reserved dates"}</> }] : []),
+            {quote.unit === "day" ? `${dayStarts}–5 pm IST` : dayStarts !== "9 am"
+              ? <>First day ${dayStarts}–5 pm IST<br />Later reserved days 9 am–5 pm IST</>
+              : "9 am–5 pm IST on reserved dates"}</> }] : []),
           ...(quote.chair ? [{ label: "Reserved seat", value: chairNumber ? `S${chairNumber} · Ground floor` : quote.chair }] : []),
           ...(chairNumber ? [{ label: "Fallback if moved", value: `F${chairNumber} · First floor` }] : []),
           ...(typeof quote.amountPaise === "number" ? [{ label: quote.reviewReason === "partial_refund" ? "Original amount paid" : "Amount paid", value: money.format(quote.amountPaise / 100), money: true, total: true }] : []),
