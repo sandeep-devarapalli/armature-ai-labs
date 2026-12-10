@@ -30,7 +30,7 @@ it("requires consent and opens a server-created ₹1 lakh Razorpay order", async
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(pay);
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
-  expect(invoke.mock.calls[1][1].body).toEqual({ action: "order", acceptedTerms: true });
+  expect(invoke.mock.calls[1][1].body).toEqual({ action: "order", acceptedTerms: true, termsVersion: "golden-pass-2026-12-10" });
 });
 
 it("keeps applications available to ineligible users and blocks duplicate payment while capture is pending", async () => {

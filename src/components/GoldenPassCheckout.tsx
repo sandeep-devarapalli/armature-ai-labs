@@ -90,7 +90,7 @@ export function GoldenPassCheckout({ memberId, application }: { memberId: string
   async function openPayment() {
     if (!terms || checkout.current) return;
     await run(async () => {
-      const order = await request<Order | Pass>(memberId, { action: "order", acceptedTerms: true });
+      const order = await request<Order | Pass>(memberId, { action: "order", acceptedTerms: true, termsVersion: "golden-pass-2026-12-10" });
       if (!("orderId" in order)) {
         if (active.current) setPass(order);
         return;

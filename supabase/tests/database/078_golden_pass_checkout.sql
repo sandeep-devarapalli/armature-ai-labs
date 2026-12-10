@@ -20,7 +20,7 @@ select is(public.golden_pass_checkout('status','97800000-0000-4000-8000-00000000
 
 set local role service_role;
 select throws_ok($$select public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000001','{}')$$,'22023',null,'Order requires terms consent');
-select set_config('golden.quote',(public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000001','{"acceptedTerms":true}')->>'id'),true);
+select set_config('golden.quote',(public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000001','{"acceptedTerms":true,"termsVersion":"golden-pass-2026-12-10"}')->>'id'),true);
 select is((public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000001','{"acceptedTerms":true}')->>'claimed')::boolean,false,
  'Repeated order claim cannot create another order');
 select throws_ok($$select public.golden_pass_checkout('status','97800000-0000-4000-8000-000000000003',jsonb_build_object('quoteId',current_setting('golden.quote')))$$,
@@ -64,6 +64,8 @@ select is(public.golden_pass_checkout('refund',null,current_setting('golden.capt
 select is(public.golden_pass_checkout('capture',null,current_setting('golden.capture')::jsonb)->>'status','refunded',
  'Out-of-order capture cannot reinstate refunded access');
 select set_config('golden.restricted_quote',public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000003','{"acceptedTerms":true}')->>'id',true);
+select is((select terms_version from private.golden_pass_payments where id=current_setting('golden.restricted_quote')::uuid),
+ 'golden-pass-2026-11-20','Older clients retain the term shown on the older checkout');
 select public.golden_pass_checkout('bind_order','97800000-0000-4000-8000-000000000003',
  jsonb_build_object('quoteId',current_setting('golden.restricted_quote'),'orderId','order_GoldenRestricted'));
 update auth.users set banned_until=now()+interval '1 day' where id='97800000-0000-4000-8000-000000000003';
@@ -83,7 +85,7 @@ select throws_ok($$select public.golden_pass_checkout('request_refund','97800000
 -- Exercise a term spanning February 29 and a legacy pending order with the same confirmation time.
 insert into private.golden_pass_payments(member_id,order_id,terms_version,terms_accepted_at)
  values
- ('97800000-0000-4000-8000-000000000006','order_GoldenLeap',default,'2024-02-28 18:40:00+05:30'),
+ ('97800000-0000-4000-8000-000000000006','order_GoldenLeap','golden-pass-2026-12-10','2024-02-28 18:40:00+05:30'),
  ('97800000-0000-4000-8000-000000000007','order_GoldenLegacy','golden-pass-2026-11-20','2024-02-28 18:40:00+05:30');
 select is(
  (public.golden_pass_checkout('capture',null,

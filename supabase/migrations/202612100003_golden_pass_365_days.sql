@@ -1,6 +1,5 @@
--- Preserve the duration already accepted on existing purchase rows, including unpaid orders.
-alter table private.golden_pass_payments
- alter column terms_version set default 'golden-pass-2026-12-10';
+-- New purchases use the duration shown by the client at consent.
+-- Older site versions and existing orders retain their 12-month terms.
 
 create or replace function public.golden_pass_checkout(p_action text,p_member uuid,p_input jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -36,7 +35,11 @@ begin
   if q.id is not null and q.refunded_amount<q.amount_paise and (q.ends_at is null or q.ends_at>now()) then
    return private.golden_pass_result(q)||jsonb_build_object('claimed',false);
   end if;
-  insert into private.golden_pass_payments(member_id) values(p_member) returning * into q;
+  if p_input ? 'termsVersion' and p_input->>'termsVersion' is distinct from 'golden-pass-2026-12-10' then
+   raise exception 'Golden Pass terms version does not match' using errcode='22023';
+  end if;
+  insert into private.golden_pass_payments(member_id,terms_version)
+  values(p_member,coalesce(p_input->>'termsVersion','golden-pass-2026-11-20')) returning * into q;
   return private.golden_pass_result(q)||jsonb_build_object('claimed',true);
  end if;
 

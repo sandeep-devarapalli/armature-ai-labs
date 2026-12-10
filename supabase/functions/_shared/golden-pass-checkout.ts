@@ -178,7 +178,9 @@ export async function handleGoldenPass(request: Request, mode: Mode, deps = defa
       return reply(present(pass, !pass.payment_id));
     }
     // Rechecks eligibility, consent and lifecycle in the serialised database operation before opening Checkout.
-    pass = await operate("claim_order", user.id, { acceptedTerms: true });
+    const termsVersion = input.termsVersion;
+    if (termsVersion !== undefined && termsVersion !== "golden-pass-2026-12-10") return reply({ error: "invalid_terms_version" }, 400);
+    pass = await operate("claim_order", user.id, { acceptedTerms: true, ...(termsVersion ? { termsVersion } : {}) });
     if (!pass.eligible || !["order_pending", "awaiting_payment"].includes(pass.status)) {
       throw new RazorpayRequestError(409, "golden_pass_state_rejected");
     }

@@ -32,7 +32,7 @@ function fixture() {
     facts.push({ action, member, input });
     if (action === "claim_order") {
       const claimed = !row.id;
-      row = { ...row, id, terms_version: row.terms_version ?? "golden-pass-2026-12-10", status: row.order_id ? "awaiting_payment" : "order_pending" };
+      row = { ...row, id, terms_version: row.terms_version ?? ("termsVersion" in input ? String(input.termsVersion) : "golden-pass-2026-11-20"), status: row.order_id ? "awaiting_payment" : "order_pending" };
       return { ...row, claimed };
     }
     if (action === "bind_order") row = { ...row, order_id: order.id, status: "awaiting_payment" };
@@ -83,8 +83,8 @@ Deno.test("Golden Pass rejects disabled, anonymous, unconsented and ineligible o
 Deno.test("Golden Pass recovers an ambiguous order by exact receipt and no duplicate POST", async () => {
   const s = fixture();
   s.timeout();
-  expect((await s.post({ action: "order", acceptedTerms: true })).status, 503);
-  const recovered = await s.post({ action: "order", acceptedTerms: true });
+  expect((await s.post({ action: "order", acceptedTerms: true, termsVersion: "golden-pass-2026-12-10" })).status, 503);
+  const recovered = await s.post({ action: "order", acceptedTerms: true, termsVersion: "golden-pass-2026-12-10" });
   expect(recovered.status, 200);
   expect(await recovered.json(), { mode: "test", orderId: order.id, keyId: "rzp_test_Synthetic", amountPaise: order.amount, termDays: 365, currency: "INR" });
   expect(s.calls, [
