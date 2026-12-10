@@ -33,7 +33,7 @@ const labels: Record<string, string> = {
   pending: "Pending approval", declined: "Declined", payment_due: "Payment due", awaiting_payment: "Awaiting payment", tentative: "Tentative",
 };
 const kinds: Record<string, string> = {
-  day: "Day Pass", week: "Week Pass", month: "Month Pass", cabin: "Cabin rental",
+  day: "Day Pass", week: "Week Pass", month: "Month Pass", bronze: "Bronze Pass", cabin: "Cabin rental",
   equipment: "Equipment rental", event: "Event booking", guest: "Guest Pass", golden: "Golden Pass",
 };
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });

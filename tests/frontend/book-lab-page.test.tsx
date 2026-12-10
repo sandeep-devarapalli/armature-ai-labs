@@ -3,12 +3,12 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import BookLabPage from "../../src/pages/BookLabPage";
 
-const mock = vi.hoisted(() => ({ basic: false, desk: true, rental: true, event: false, venture: false, signedIn: true, request: vi.fn() }));
-vi.mock("../../src/config/release", () => ({ get basicOnboardingAvailable() { return mock.basic; }, get deskCheckoutAvailable() { return mock.desk; }, get rentalCheckoutAvailable() { return mock.rental; }, get eventCheckoutAvailable() { return mock.event; }, get venturePassAvailable() { return mock.venture; } }));
+const mock = vi.hoisted(() => ({ basic: false, bronze: false, desk: true, rental: true, event: false, venture: false, signedIn: true, request: vi.fn() }));
+vi.mock("../../src/config/release", () => ({ get basicOnboardingAvailable() { return mock.basic; }, get deskCheckoutAvailable() { return mock.desk; }, get bronzePassAvailable() { return mock.bronze; }, get rentalCheckoutAvailable() { return mock.rental; }, get eventCheckoutAvailable() { return mock.event; }, get venturePassAvailable() { return mock.venture; } }));
 vi.mock("../../src/components/EventCheckout", () => ({ EventBooking: () => <p>Event checkout</p> }));
 vi.mock("../../src/context/AccountContext", () => ({ useAccount: () => ({ account: mock.signedIn ? { user_id: "buyer" } : null, signedIn: mock.signedIn }) }));
 vi.mock("../../src/lib/rental-checkout", () => ({ rentalRequest: mock.request }));
-vi.mock("../../src/components/DeskCheckout", () => ({ DeskBooking: () => <p>Desk checkout</p> }));
+vi.mock("../../src/components/DeskCheckout", () => ({ DeskBooking: ({ initialUnit }: { initialUnit?: string }) => <p>{initialUnit === "bronze" ? "Bronze checkout" : "Desk checkout"}</p> }));
 vi.mock("../../src/components/RentalCheckout", () => ({ RentalBooking: ({ initialProduct }: { initialProduct?: string }) => <p>Rental checkout: {initialProduct ?? "none"}</p> }));
 vi.mock("../../src/lib/booking-map/viewer.js", () => ({ mountViewer: async () => ({ dispose() {}, reset() {}, selectCabin() {} }) }));
 
@@ -24,7 +24,7 @@ const products = [
 
 function Where() { const { pathname, search } = useLocation(); return <output aria-label="Location">{pathname + search}</output>; }
 const show = (path = "/bookings") => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/bookings" element={<><BookLabPage /><Where /></>} /></Routes></MemoryRouter>);
-beforeEach(() => { mock.basic = false; mock.desk = true; mock.rental = true; mock.event = false; mock.venture = false; mock.signedIn = true; mock.request.mockReset().mockResolvedValue({ products }); Element.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => { mock.bronze = false; mock.basic = false; mock.desk = true; mock.rental = true; mock.event = false; mock.venture = false; mock.signedIn = true; mock.request.mockReset().mockResolvedValue({ products }); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(cleanup);
 
 it("compares desk, cabins, equipment and events, with live equipment prices", async () => {
@@ -109,4 +109,17 @@ it("offers passes and the annual partnership to signed-out visitors", () => {
   expect(within(passes).getByText("per firm per year")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Explore Venture Partner Pass" })).toHaveAttribute("href", "/venture-partner-pass");
   expect(screen.getByRole("link", { name: /sign in by email/i })).toHaveAttribute("href", "/auth?next=%2Fbookings%2F%3Fitem%3Dguest%23steps");
+});
+
+it("opens Bronze checkout from the desk table and keeps Venture separate", () => {
+  mock.basic = true;
+  mock.bronze = true;
+  mock.venture = true;
+  show();
+  const table = screen.getByRole("table", { name: "Compare access" });
+  expect(within(table).getByText("₹31,000 for 3 months")).toBeInTheDocument();
+  expect(within(table).getByRole("link", { name: "Explore Golden Pass" })).toBeInTheDocument();
+  expect(within(table).queryByRole("link", { name: "Explore Venture Partner Pass" })).toBeNull();
+  fireEvent.click(within(table).getByRole("button", { name: "Choose Bronze Pass" }));
+  expect(screen.getByText("Bronze checkout")).toBeInTheDocument();
 });

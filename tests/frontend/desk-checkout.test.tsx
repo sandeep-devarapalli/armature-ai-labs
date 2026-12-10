@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DeskAvailabilityCalendar } from "../../src/components/DeskAvailabilityCalendar";
-import DeskCheckoutPage from "../../src/components/DeskCheckout";
+import DeskCheckoutPage, { DeskBooking } from "../../src/components/DeskCheckout";
 import type { CheckoutOptions } from "../../src/lib/razorpay-checkout";
 
 const mock = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("../../src/lib/booking-map/viewer.js", () => ({ mountViewer: mock.mount }));
 vi.mock("../../src/lib/supabase", () => ({ supabase: { functions: { invoke: mock.invoke } } }));
 vi.mock("../../src/lib/razorpay-checkout", () => ({ loadRazorpayCheckout: mock.load }));
-vi.mock("../../src/config/release", () => ({ memberPlatformAvailable: false, rentalCheckoutAvailable: false }));
+vi.mock("../../src/config/release", () => ({ bronzePassAvailable: false, memberPlatformAvailable: false, rentalCheckoutAvailable: false }));
 vi.mock("../../src/context/AppContext", () => ({ useApp: () => ({ refresh: vi.fn() }) }));
 vi.mock("../../src/context/AccountContext", () => ({
   accountMembershipLevelsEnabled: () => true,
@@ -354,4 +354,67 @@ it("shows a seven-day range across months and the selected Week Pass seat", asyn
   expect(screen.getByText("S4 · Ground floor")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Review and pay" }));
   expect(onQuote).toHaveBeenCalledWith("S04", "week", "2027-01-29");
+});
+
+it("uses a selected start date and highlights a Bronze seat available for the whole term", async () => {
+  const request = async <T,>(body: object) => (
+    "unit" in body ? { chairs: ["S06"] } : { events: [] }
+  ) as T;
+  const onQuote = vi.fn();
+  render(<DeskAvailabilityCalendar today="2027-01-30" initialUnit="bronze" busy={false} request={request} onQuote={onQuote} />);
+  fireEvent.click(screen.getByRole("button", { name: "Saturday, 30 January" }));
+  expect(await screen.findByText(/Seat S6 selected automatically/)).toBeInTheDocument();
+  expect(screen.getByText("₹31,000")).toBeInTheDocument();
+  const range = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
+  const first = new Date("2027-01-30");
+  expect(screen.getByText(range.formatRange(first, new Date("2027-04-29")).replace(/\s+/g, " "))).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Review and pay" }));
+  expect(onQuote).toHaveBeenCalledWith("S06", "bronze", "2027-01-30");
+
+  fireEvent.click(screen.getByRole("button", { name: "Month Pass" }));
+  expect(screen.getByText(range.formatRange(first, new Date("2027-02-27")).replace(/\s+/g, " "))).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "S6" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "S6" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review and pay" }));
+  expect(onQuote).toHaveBeenCalledWith("S06", "month", "2027-01-30");
+});
+
+it("opens the Bronze Razorpay order for ₹31,000 after policy acceptance and confirms after verification", async () => {
+  const bronze = { quoteId, unit: "bronze", chair: "S06", start: "2027-01-30", end: "2027-04-29",
+    amountPaise: 3_100_000, directCheckout: true, policyVersion };
+  const actions = vi.fn(async body => {
+    if (body.action === "status") return reply(bronze);
+    if (body.action === "order") return reply({
+      keyId: "rzp_live_fixture", orderId: "order_Bronze", amountPaise: 3_100_000, currency: "INR",
+    });
+    return reply({ ...bronze, status: "confirmed", membership: "premium" });
+  });
+  mock.invoke.mockImplementation((_, { body }) => actions(body));
+  localStorage.setItem("armature-desk-quote-v1:member-fixture", quoteId);
+
+  let options: CheckoutOptions | undefined;
+  const open = vi.fn();
+  mock.load.mockResolvedValue(class {
+    constructor(value: CheckoutOptions) { options = value; }
+    open = open;
+    close = vi.fn();
+    on = vi.fn();
+  });
+  render(<MemoryRouter><DeskBooking initialUnit="bronze" /></MemoryRouter>);
+  expect(await screen.findByRole("heading", { name: /Bronze Pass · Chair S06/ })).toBeInTheDocument();
+  const pay = screen.getByRole("button", { name: "Pay with Razorpay" });
+  expect(pay).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(pay);
+  await waitFor(() => expect(open).toHaveBeenCalledOnce());
+  expect(actions).toHaveBeenCalledWith({ action: "order", quoteId, policyVersion, acceptedPolicies: true });
+  expect(options).toMatchObject({ order_id: "order_Bronze", amount: 3_100_000, currency: "INR" });
+
+  const payment = { razorpay_order_id: "order_Bronze", razorpay_payment_id: "pay_Bronze", razorpay_signature: "fixture" };
+  const verify = options && "handler" in options ? options.handler : undefined;
+  expect(verify).toBeTypeOf("function");
+  await act(async () => verify?.(payment));
+  expect(actions).toHaveBeenCalledWith({ action: "verify", quoteId, ...payment });
+  expect(await screen.findByRole("heading", { name: "Booking confirmed" })).toBeInTheDocument();
+  expect(screen.getByText("S6 · Ground floor")).toBeInTheDocument();
 });

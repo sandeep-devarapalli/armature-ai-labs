@@ -69,6 +69,7 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
   if (request.method !== "POST") return reply({ error: "method_not_allowed" }, 405);
   const live = mode === "live";
   const directCheckout = live && Deno.env.get("LIVE_DESK_DIRECT_CHECKOUT_ENABLED") === "true";
+  const deskUnits = directCheckout ? ["day", "week", "month", "bronze"] : ["day", "week", "month"];
   const razor = live ? liveRazorpay() : null;
   const key = live ? razor?.keyId ?? "" : Deno.env.get("CONNECTED_DESK_RAZORPAY_KEY_ID") ?? "";
   const secret = live ? razor?.keySecret ?? "" : Deno.env.get("CONNECTED_DESK_RAZORPAY_KEY_SECRET") ?? "";
@@ -121,7 +122,7 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
       const date = /^\d{4}-\d{2}-\d{2}$/;
       const events = action === "desk_calendar";
       if (!directCheckout || (events ? !date.test(input.from ?? "") || !date.test(input.to ?? "")
-        : !date.test(input.start ?? "") || !["day", "week", "month"].includes(input.unit))) {
+        : !date.test(input.start ?? "") || !deskUnits.includes(input.unit))) {
         throw new Rejected(400, "invalid_request");
       }
       const { data, error } = events
@@ -266,7 +267,7 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
     if (live && action === "availability") {
       const { chair, unit, from, to } = input;
       if (chair !== undefined && (!/^S(0[1-9]|1[0-9]|2[0-5])$/.test(chair)
-        || !["day", "week", "month"].includes(unit)
+        || !deskUnits.includes(unit)
         || !/^\d{4}-\d{2}-\d{2}$/.test(from ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? ""))) {
         throw new Rejected(400, "invalid_selection");
       }
@@ -278,7 +279,7 @@ export async function handleDeskCheckout(request: Request, mode: "test" | "live"
       return reply({ mode, directCheckout, ...availability });
     }
     if (action === "quote") {
-      if (!/^S(0[1-9]|1[0-9]|2[0-5])$/.test(input.chair ?? "") || !["day", "week", "month"].includes(input.unit)
+      if (!/^S(0[1-9]|1[0-9]|2[0-5])$/.test(input.chair ?? "") || !deskUnits.includes(input.unit)
         || !/^\d{4}-\d{2}-\d{2}$/.test(input.start ?? "")) throw new Rejected(400, "invalid_selection");
       if (manualPilot && !releasedChair(input.chair)) throw new Rejected(409, "manual_agreement_unavailable");
       const quote = await operation<Quote>("quote", {
