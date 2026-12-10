@@ -19,7 +19,7 @@ function expect(actual: unknown, expected: unknown) {
 }
 
 function fixture() {
-  let row: { id?: string; order_id?: string; payment_id?: string; amount_paise: number; status: string; eligible: boolean } =
+  let row: { id?: string; order_id?: string; payment_id?: string; terms_version?: string; amount_paise: number; status: string; eligible: boolean } =
     { amount_paise: order.amount, status: "eligible", eligible: true };
   let currentPayment: typeof payment = payment;
   let ambiguous = false;
@@ -32,7 +32,7 @@ function fixture() {
     facts.push({ action, member, input });
     if (action === "claim_order") {
       const claimed = !row.id;
-      row = { ...row, id, status: row.order_id ? "awaiting_payment" : "order_pending" };
+      row = { ...row, id, terms_version: row.terms_version ?? "golden-pass-2026-12-10", status: row.order_id ? "awaiting_payment" : "order_pending" };
       return { ...row, claimed };
     }
     if (action === "bind_order") row = { ...row, order_id: order.id, status: "awaiting_payment" };
@@ -86,7 +86,7 @@ Deno.test("Golden Pass recovers an ambiguous order by exact receipt and no dupli
   expect((await s.post({ action: "order", acceptedTerms: true })).status, 503);
   const recovered = await s.post({ action: "order", acceptedTerms: true });
   expect(recovered.status, 200);
-  expect(await recovered.json(), { mode: "test", orderId: order.id, keyId: "rzp_test_Synthetic", amountPaise: order.amount, currency: "INR" });
+  expect(await recovered.json(), { mode: "test", orderId: order.id, keyId: "rzp_test_Synthetic", amountPaise: order.amount, termDays: 365, currency: "INR" });
   expect(s.calls, [
     { path: "/orders", body: { amount: order.amount, currency: order.currency, receipt: id, notes: { purpose: "armature_golden_pass_test" } } },
     { path: "/orders?receipt=" + id + "&count=2" },

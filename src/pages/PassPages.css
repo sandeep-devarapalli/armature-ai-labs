@@ -260,3 +260,14 @@
   border-color: var(--pass-border);
 }
 .book-row-annual .button.button-quiet:hover { color: var(--pass-ink); background: var(--pass-button-hover); }
+
+.golden-term-overview { margin-top: 1.25rem; }
+.golden-term-range { padding: 1rem; background: #29251c; color: #fff3d9; }
+.golden-term-range p { margin: 0; font-size: .8rem; color: #f2dfb7; }
+.golden-term-range dl { margin: .6rem 0 0; display: grid; gap: .5rem; }
+.golden-term-range dl > div { padding: 0; border: 0; }
+.golden-term-range dt { font-size: .78rem; }
+.golden-term-range dd { margin: .15rem 0 0; font-family: var(--font-serif, Georgia, serif); font-size: 1.12rem; }
+.golden-term-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; margin: .7rem 0 0; list-style: none; border-top: 1px solid var(--hair); }
+.golden-term-months li { padding: .55rem .28rem; font-size: .71rem; text-align: center; border-bottom: 1px solid var(--hair); }
+@media (max-width: 420px) { .golden-term-months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

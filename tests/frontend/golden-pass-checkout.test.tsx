@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { GoldenPassCheckout } from "../../src/components/GoldenPassCheckout";
+import { GoldenPassCheckout, GoldenTermOverview } from "../../src/components/GoldenPassCheckout";
 
 const { invoke, loadCheckout, open } = vi.hoisted(() => ({ invoke: vi.fn(), loadCheckout: vi.fn(), open: vi.fn() }));
 vi.mock("../../src/lib/supabase", () => ({
@@ -10,6 +10,14 @@ vi.mock("../../src/lib/razorpay-checkout", () => ({ loadRazorpayCheckout: loadCh
 const display = () => render(<MemoryRouter><GoldenPassCheckout memberId="member" application={<p>Apply for review</p>} /></MemoryRouter>);
 const state = (status: string, details = {}) => ({ data: { mode: "live", eligible: true, checkoutAvailable: true, status, ...details }, error: null });
 beforeEach(() => { invoke.mockReset(); loadCheckout.mockReset(); open.mockReset(); });
+
+it("shows exact confirmed IST dates and a months-only Golden overview", () => {
+  render(<GoldenTermOverview startsAt="2027-03-01T11:00:00Z" endsAt="2028-02-29T11:00:00Z" />);
+  expect(screen.getByText("Confirmed membership dates")).toBeInTheDocument();
+  expect(screen.getByText(/1 Mar 2027.*4:30 [pP][mM].*IST/)).toBeInTheDocument();
+  expect(screen.getByText(/29 Feb 2028.*4:30 [pP][mM].*IST/)).toBeInTheDocument();
+  expect(screen.getAllByRole("listitem")).toHaveLength(12);
+});
 
 it("requires consent and opens a server-created ₹1 lakh Razorpay order", async () => {
   invoke.mockResolvedValueOnce(state("eligible")).mockResolvedValueOnce({

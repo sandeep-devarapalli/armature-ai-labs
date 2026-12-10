@@ -26,7 +26,7 @@ const membershipPasses = [
   {
     id: "golden", name: "Golden Pass", audience: "For individual builders",
     summary: "Daytime lab access every day and priority booking.",
-    price: "₹1,00,000", term: "for 12 months", to: "/golden-pass"
+    price: "₹1,00,000", term: "for 365 days", to: "/golden-pass"
   },
   {
     id: "venture", name: "Venture Partner Pass", audience: "For venture firms",

@@ -170,7 +170,7 @@ function HomeAccess() {
             {basicOnboardingAvailable && <>
               <li><div><h3>Basic membership</h3><p>Free with a confirmed email. Create an account and explore free courses.</p></div>
                 <Link aria-label="Create a Basic membership" to="/onboarding"><ArrowRight aria-hidden="true" /></Link></li>
-              <li><div><h3>Golden Pass</h3><p>₹1,00,000 for 12 months of daily daytime access and priority booking.</p></div>
+              <li><div><h3>Golden Pass</h3><p>₹1,00,000 for 365 days of daily daytime access and priority booking.</p></div>
                 <Link aria-label="Explore Golden Pass" to="/golden-pass"><ArrowRight aria-hidden="true" /></Link></li>
             </>}
             {venturePassAvailable && <li><div><h3>Venture Partner Pass</h3><p>₹5,00,000 per year for venture teams and their portfolio founders.</p></div>

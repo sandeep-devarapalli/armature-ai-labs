@@ -30,6 +30,15 @@ select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
 select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
   '[2026-12-09 09:00+05:30,2026-12-09 17:00+05:30)',false),'2026-12-09 09:00+05:30'::timestamptz,
   'Other desk payments still close at the original start');
+select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
+  '[2026-12-09 09:00+05:30,2026-12-15 17:00+05:30)',true),'2026-12-09 16:45+05:30'::timestamptz,
+  'A new Week Pass closes on its first day at 16:45, not the final day');
+select is(private.desk_payment_deadline('97600000-0000-4000-8000-000000000010',
+  '[2026-12-09 09:00+05:30,2027-01-08 17:00+05:30)',false),'2026-12-09 09:00+05:30'::timestamptz,
+  'The legacy Month Pass payment deadline still equals opening time');
+select ok(not private.desk_quote_allows_late_start(jsonb_populate_record(null::private.live_desk_quotes,
+  '{"unit":"bronze","chair":"S07","direct_accepted_at":"2026-12-09 12:00+05:30","same_day_start_allowed":true}')),
+  'Bronze checkout does not gain a remaining-hours window');
 select is((select private.desk_open_days('97600000-0000-4000-8000-000000000010',current_setting('t.monday')::date,current_setting('t.monday')::date+6)),5,'A week holds five open weekdays');
 select is((select available from public.list_bookable_desk_dates('S07','day',current_setting('t.monday')::date+5,current_setting('t.monday')::date+5)),false,'Saturday day pass is not offered');
 select is((select available from public.list_bookable_desk_dates('S07','week',current_setting('t.monday')::date+6,current_setting('t.monday')::date+6)),false,'Week pass cannot start on a Sunday');

@@ -4,10 +4,10 @@ select no_plan();
 insert into auth.users(id,aud,role,email,email_confirmed_at,banned_until)
 select ('97800000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'authenticated','authenticated',
  'golden-checkout-'||n||'@example.test',now(),case when n=4 then now()+interval '1 day' end
-from generate_series(1,5) n;
+from generate_series(1,7) n;
 insert into public.basic_onboarding_applications(user_id,full_name,email,phone,linkedin_url,date_of_birth,status)
 select id,'Synthetic Golden Buyer',email,'9999999999','https://linkedin.com/in/test','1990-01-01','approved'
-from auth.users where id::text like '97800000%' and right(id::text,1) in ('1','3','4');
+from auth.users where id::text like '97800000%' and right(id::text,1) in ('1','3','4','6','7');
 insert into public.staff_roles(user_id,role) values('97800000-0000-4000-8000-000000000005','admin');
 
 select ok(not has_function_privilege('anon','public.golden_pass_checkout(text,uuid,jsonb)','EXECUTE'),'Anonymous checkout RPC is blocked');
@@ -39,7 +39,8 @@ select set_config('golden.active',public.golden_pass_checkout('capture',null,cur
 select is(current_setting('golden.active')::jsonb->>'status','active','Verified capture grants Golden Pass');
 select is((current_setting('golden.active')::jsonb->>'starts_at')::timestamptz,now(),'Pass starts on confirmed payment');
 select is((current_setting('golden.active')::jsonb->>'ends_at')::timestamptz,
- ((now() at time zone 'Asia/Kolkata')+interval '12 months') at time zone 'Asia/Kolkata','Pass expires twelve months after capture in Bengaluru time');
+ now()+interval '8760 hours','Pass expires exactly 365 days after capture');
+select is(current_setting('golden.active')::jsonb->>'terms_version','golden-pass-2026-12-10','New order records the 365-day terms');
 select is(public.golden_pass_checkout('capture',null,current_setting('golden.capture')::jsonb || jsonb_build_object('confirmedAt',now()+interval '1 day'))->>'ends_at',
  current_setting('golden.active')::jsonb->>'ends_at','Capture retry cannot extend the term');
 select is((public.golden_pass_checkout('claim_order','97800000-0000-4000-8000-000000000001','{"acceptedTerms":true}')->>'claimed')::boolean,false,
@@ -79,5 +80,22 @@ insert into private.golden_pass_payments(member_id,order_id,payment_id,captured_
 select throws_ok($$select public.golden_pass_checkout('request_refund','97800000-0000-4000-8000-000000000003',
  (select jsonb_build_object('quoteId',id) from private.golden_pass_payments where order_id='order_GoldenOld'))$$,
  '22023',null,'Refund request window closes after thirty days');
+-- Exercise a term spanning February 29 and a legacy pending order with the same confirmation time.
+insert into private.golden_pass_payments(member_id,order_id,terms_version,terms_accepted_at)
+ values
+ ('97800000-0000-4000-8000-000000000006','order_GoldenLeap',default,'2024-02-28 18:40:00+05:30'),
+ ('97800000-0000-4000-8000-000000000007','order_GoldenLegacy','golden-pass-2026-11-20','2024-02-28 18:40:00+05:30');
+select is(
+ (public.golden_pass_checkout('capture',null,
+ jsonb_build_object('quoteId',(select id from private.golden_pass_payments where order_id='order_GoldenLeap'),
+ 'orderId','order_GoldenLeap','paymentId','pay_GoldenLeap','amount',10000000,'currency','INR',
+ 'refundedAmount',0,'confirmedAt','2024-02-28 18:40:00+05:30'))->>'ends_at')::timestamptz,
+ '2025-02-27 18:40:00+05:30'::timestamptz,'Fixed term spans leap day without becoming 366 days');
+select is(
+ (public.golden_pass_checkout('capture',null,
+ jsonb_build_object('quoteId',(select id from private.golden_pass_payments where order_id='order_GoldenLegacy'),
+ 'orderId','order_GoldenLegacy','paymentId','pay_GoldenLegacy','amount',10000000,'currency','INR',
+ 'refundedAmount',0,'confirmedAt','2024-02-28 18:40:00+05:30'))->>'ends_at')::timestamptz,
+ '2025-02-28 18:40:00+05:30'::timestamptz,'An existing unpaid order retains its accepted 12-month term after capture');
 select * from finish();
 rollback;

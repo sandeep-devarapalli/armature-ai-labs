@@ -9,6 +9,7 @@ type Pass = {
   member_id?: string;
   amount_paise: number;
   status: string;
+  terms_version?: string;
   eligible: boolean;
   order_id?: string | null;
   payment_id?: string | null;
@@ -22,6 +23,7 @@ type Pass = {
 type Order = { id: string; receipt: string; amount: number; currency: string };
 type Operation = (action: string, member: string | null, input: object) => Promise<Pass>;
 const amountPaise = 10000000;
+const currentTermDays = (pass: Pass) => !pass.id || pass.terms_version === "golden-pass-2026-12-10" ? 365 : null;
 const passIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export async function operateGoldenPass(action: string, member: string | null, input: object): Promise<Pass> {
@@ -123,7 +125,7 @@ export async function handleGoldenPass(request: Request, mode: Mode, deps = defa
     const now = Date.now();
     const refundedAmount = pass.refunded_amount ?? 0;
     return { mode, checkoutAvailable, paymentConfirmationPending,
-      status: pass.status, eligible: pass.eligible,
+      status: pass.status, eligible: pass.eligible, termDays: currentTermDays(pass),
       passId: pass.id ?? null, amountPaise: pass.amount_paise, hasOrder: Boolean(pass.order_id),
       startsAt: pass.starts_at ?? null, endsAt: pass.ends_at ?? null,
       refundRequestedAt: pass.refund_requested_at ?? null, refundedAmount,
@@ -189,7 +191,7 @@ export async function handleGoldenPass(request: Request, mode: Mode, deps = defa
       pass = await operate("status", user.id, {});
       return reply(present(pass, !pass.payment_id));
     }
-    return reply({ mode, orderId: bound.order_id, keyId: provider.keyId, amountPaise, currency: "INR" });
+    return reply({ mode, orderId: bound.order_id, keyId: provider.keyId, amountPaise, termDays: currentTermDays(pass), currency: "INR" });
   } catch (error) {
     if (error instanceof RazorpayRequestError) return reply({ error: error.code }, error.status);
     const status = (error as { status?: number })?.status;

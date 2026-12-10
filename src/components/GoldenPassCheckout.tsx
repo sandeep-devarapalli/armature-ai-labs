@@ -7,11 +7,43 @@ import { supabase } from "../lib/supabase";
 const mode = import.meta.env.VITE_GOLDEN_PASS_CHECKOUT_MODE === "test" ? "test" : "live";
 const endpoint = mode === "test" ? "test-golden-pass-checkout" : "golden-pass-checkout";
 const pricePaise = 10_000_000;
+const termDay = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+const termMoment = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+const localDateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
+const termMonth = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+
+export function GoldenTermOverview({ startsAt, endsAt, legacy = false }: { startsAt?: string; endsAt?: string; legacy?: boolean }) {
+  const confirmed = Boolean(startsAt && endsAt);
+  const first = startsAt && endsAt ? new Date(startsAt) : new Date();
+  const expiry = startsAt && endsAt ? new Date(endsAt) : new Date(first.getTime() + 365 * 86400000);
+  if (legacy && !confirmed) return <p>Your 12-month term starts when Razorpay confirms the payment for your existing order.</p>;
+  const months: string[] = [];
+  const lastAccessMonth = localDateKey.format(new Date(expiry.getTime() - 1)).slice(0, 7);
+  const month = new Date(localDateKey.format(first).slice(0, 7) + "-01T00:00:00Z");
+  while (month.toISOString().slice(0, 7) <= lastAccessMonth) {
+    months.push(termMonth.format(month));
+    month.setUTCMonth(month.getUTCMonth() + 1);
+  }
+  const label = (value: Date) => confirmed ? termMoment.format(value) + " IST" : termDay.format(value);
+  return <section className="golden-term-overview" aria-label="Golden Pass membership dates">
+    <div className="golden-term-range">
+      <p>{confirmed ? "Confirmed membership dates" : "If Razorpay confirms payment today"}</p>
+      <dl>
+        <div><dt>Starts</dt><dd><time dateTime={first.toISOString()}>{label(first)}</time></dd></div>
+        <div><dt>Access ends</dt><dd><time dateTime={expiry.toISOString()}>{label(expiry)}</time></dd></div>
+      </dl>
+    </div>
+    <ul className="golden-term-months" aria-label="Months covered">
+      {months.map(month => <li key={month}>{month}</li>)}
+    </ul>
+  </section>;
+}
+
 type Pass = {
   eligible: boolean; checkoutAvailable: boolean; status: "eligible" | "ineligible" | "order_pending" | "awaiting_payment" | "active" | "expired" | "refunded" | "needs_review";
-  paymentConfirmationPending?: boolean; startsAt?: string; endsAt?: string; refundRequestedAt?: string; canRequestRefund?: boolean;
+  termDays?: number | null; paymentConfirmationPending?: boolean; startsAt?: string; endsAt?: string; refundRequestedAt?: string; canRequestRefund?: boolean;
 };
-type Order = { orderId: string; keyId: string; amountPaise: number; currency: string };
+type Order = { termDays?: number | null; orderId: string; keyId: string; amountPaise: number; currency: string };
 
 async function request<T>(memberId: string, body: object): Promise<T> {
   const session = await supabase?.auth.getSession();
@@ -69,7 +101,7 @@ export function GoldenPassCheckout({ memberId, application }: { memberId: string
       if (!active.current) return;
       const instance = new Razorpay({
         key: order.keyId, order_id: order.orderId, amount: order.amountPaise, currency: "INR",
-        name: "Armature AI Labs", description: "Golden Pass · 12 months",
+        name: "Armature AI Labs", description: order.termDays === 365 ? "Golden Pass · 365 days" : "Golden Pass",
         handler: result => {
           checkout.current = null;
           void run(async () => {
@@ -97,7 +129,7 @@ export function GoldenPassCheckout({ memberId, application }: { memberId: string
     {pass?.status === "active" && <section>
       <h3>Golden Pass active</h3>
       <Link className="button button-primary" to="/my-bookings">My Bookings</Link>
-      {pass.startsAt && pass.endsAt && <p>{formatPassDate(pass.startsAt)} to {formatPassDate(pass.endsAt)} (end date exclusive)</p>}
+      {pass.startsAt && pass.endsAt && <GoldenTermOverview startsAt={pass.startsAt} endsAt={pass.endsAt} />}
     </section>}
     {pass?.refundRequestedAt && <p role="status">Refund requested on {formatPassDate(pass.refundRequestedAt)}. Staff will review it.</p>}
     {canRefund && <button type="button" className="button button-quiet" disabled={busy} onClick={() => void run(async () => {
@@ -111,6 +143,7 @@ export function GoldenPassCheckout({ memberId, application }: { memberId: string
     {canPay && <>
       <h3>Continue to payment</h3>
       <p>Your account is eligible for direct checkout.</p>
+      <GoldenTermOverview legacy={pass.termDays === null && ["order_pending", "awaiting_payment"].includes(pass.status)} />
       <label className="pass-consent"><input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} />
         <span>I accept the <Link to="/terms">terms</Link> and <Link to="/refund-policy">refund policy</Link>.</span></label>
       <button className="button button-primary" type="button" onClick={() => void openPayment()} disabled={!terms || busy}>{pass.status === "order_pending" ? "Resume Razorpay checkout" : "Pay ₹1,00,000 with Razorpay"}</button>
