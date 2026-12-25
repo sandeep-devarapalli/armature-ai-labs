@@ -43,3 +43,7 @@
  .admin-intro h1 { font-size: 30px; }
  .admin-tabs button { font-size: 12px; }
 }
+.admin-move-counts{border-collapse:collapse;margin:16px 0;width:100%;max-width:640px}
+.admin-move-counts caption{text-align:left;font-weight:600;padding-bottom:8px}
+.admin-move-counts th,.admin-move-counts td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-weight:400}
+.admin-move-counts td{text-align:right;font-variant-numeric:tabular-nums}

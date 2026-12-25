@@ -15,6 +15,7 @@ export function MemberLesson({ api, lesson, blocks, initialProgress, canSave, on
   const [pane, setPane] = useState<'read' | 'practice'>('read');
   const [status, setStatus] = useState(canSave ? 'Saving position…' : onEnroll ? '' : 'Sample reading is not recorded as course progress.');
   const [read, setRead] = useState(Boolean(initialProgress?.readAt));
+  const [updated, setUpdated] = useState(Boolean(initialProgress?.readAt && initialProgress?.contentUpdatedAt));
   const [saving, setSaving] = useState(false);
   const article = useRef<HTMLElement>(null);
   const lastBlock = useRef(initialProgress?.lastBlock ?? 0);
@@ -36,8 +37,8 @@ export function MemberLesson({ api, lesson, blocks, initialProgress, canSave, on
         try {
           const result = await api.save(lesson.id, block, completed, abort.signal);
           if (!active) return;
-          setRead(Boolean(result.read_at)); setStatus(pending > 1 ? 'Saving position…' : 'Reading position saved.');
-          callbacks.current.onSaved({ lessonId: result.lesson_id, lastBlock: result.last_block, readAt: result.read_at, updatedAt: result.updated_at });
+          setRead(Boolean(result.read_at)); setUpdated(Boolean(result.read_at && result.content_updated_at)); setStatus(pending > 1 ? 'Saving position…' : 'Reading position saved.');
+          callbacks.current.onSaved({ lessonId: result.lesson_id, lastBlock: result.last_block, readAt: result.read_at, updatedAt: result.updated_at, contentUpdatedAt: result.content_updated_at ?? null });
         } catch (error) {
           if (!active) return;
           setStatus('Position not saved. Use Save position to retry.');
@@ -77,9 +78,10 @@ export function MemberLesson({ api, lesson, blocks, initialProgress, canSave, on
     <article ref={article} className={`lesson ${pane === 'read' ? 'mobile-active' : ''}`}>
       {lesson.isSample && !canSave ? <p className="notice">Sample lesson</p> : null}
       <h1 tabIndex={-1}>{lesson.title}</h1>
+      {updated ? <p className="notice lesson-updated" role="status">This lesson was updated after you read it. Go through it again, then choose Mark as read again.</p> : null}
       {blocks.map((block, index) => isPracticeBlock(block) ? null : <div className="lesson-block" data-block-index={index} key={`${block.id}-${index}`}>{practiceLead(blocks, index) ? <PracticeJump label={practiceLabel(block)} onOpen={() => openPractice(blocks[index + 1].id)} /> : <ContentBlock block={block} />}</div>)}
       <div className="reading-status">
-        {canSave ? <><button disabled={saving} onClick={() => saveRef.current(lastBlock.current)}>Save position</button><button disabled={read || saving} onClick={() => saveRef.current(lastBlock.current, true)}>{read ? 'Marked as read' : 'Mark as read'}</button></> : null}
+        {canSave ? <><button disabled={saving} onClick={() => saveRef.current(lastBlock.current)}>Save position</button><button disabled={(read && !updated) || saving} onClick={() => saveRef.current(lastBlock.current, true)}>{updated ? 'Mark as read again' : read ? 'Marked as read' : 'Mark as read'}</button></> : null}
         {!canSave && onEnroll ? <p className="sample-enroll"><span>Enroll to save your progress and unlock all {lessonCount ?? 'the'} lessons.</span><button className="primary" disabled={enrolling} onClick={onEnroll}>{enrolling ? 'Enrolling…' : 'Enroll in course'}</button></p> : null}<span className="meta" role="status">{status}</span>
         <p className="meta">Reading progress does not complete practical labs or award a certificate.</p>
       </div>
