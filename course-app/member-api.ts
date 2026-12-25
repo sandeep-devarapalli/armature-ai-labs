@@ -27,7 +27,8 @@ export interface Syllabus {
   modules: { id: string; title: string; lessons: LessonSummary[] }[];
   labRequirements: { id: string; moduleId: string | null; title: string; brief: string; completionCriteria: string; mandatory: boolean; location: string | null }[];
 }
-export interface Progress { lessonId: string; lastBlock: number; readAt: string | null; updatedAt: string }
+// contentUpdatedAt: the lesson changed in a newer course version after the learner read it; cleared when they read it again.
+export interface Progress { lessonId: string; lastBlock: number; readAt: string | null; updatedAt: string; contentUpdatedAt?: string | null }
 export interface FinalQuizStatus {
   available: boolean; eligible?: boolean; questionCount?: number; passPercent?: number; timeLimitMinutes?: number; retakeHours?: number;
   attempts?: number; bestPercent?: number | null; passed?: boolean; passedAt?: string | null;
@@ -126,7 +127,7 @@ export function courseApi(client: SupabaseClient) {
     saveAssignment: (lesson: string, block: string, files: Record<string, string>, result: AssignmentResult | null, revision: number | null) =>
       rpc<AssignmentWork>('save_my_course_assignment', { p_lesson_id: lesson, p_block_id: block, p_files: files, p_result: result, p_expected_revision: revision }),
     assignments: (version: string, signal?: AbortSignal) => rpc<Pick<AssignmentWork, 'lessonId' | 'blockId' | 'best' | 'last'>[]>('get_my_course_assignments', { p_version_id: version }, signal),
-    save: (lesson: string, block: number, read: boolean, signal?: AbortSignal) => rpc<{ lesson_id: string; last_block: number; read_at: string | null; updated_at: string }>('save_course_lesson_progress', { p_lesson_id: lesson, p_last_block: block, p_read: read }, signal),
+    save: (lesson: string, block: number, read: boolean, signal?: AbortSignal) => rpc<{ lesson_id: string; last_block: number; read_at: string | null; updated_at: string; content_updated_at?: string | null }>('save_course_lesson_progress', { p_lesson_id: lesson, p_last_block: block, p_read: read }, signal),
   };
 }
 export type CourseApi = ReturnType<typeof courseApi>;

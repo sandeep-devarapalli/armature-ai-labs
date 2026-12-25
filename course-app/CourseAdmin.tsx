@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
-import { courseAdminApi, type AdminCourse, type AdminDetail, type AdminLab } from './admin-api';
+import { courseAdminApi, type AdminCourse, type AdminDetail, type AdminLab, type MoveCounts, type MoveRecord } from './admin-api';
 import { CourseBlockEditor } from './CourseBlockEditor';
 import { ContentBlock } from './LessonBlocks';
 import type { LessonSummary } from './member-api';
 import type { Block } from './types';
 import './course-admin.css';
 
-type Tab = 'details' | 'lessons' | 'labs' | 'review' | 'history';
-const tabNames: Record<Tab, string> = { details: 'Course details', lessons: 'Lessons & samples', labs: 'Practical labs', review: 'Review & publish', history: 'Audit history' };
+type Tab = 'details' | 'lessons' | 'labs' | 'review' | 'learners' | 'history';
+const tabNames: Record<Tab, string> = { details: 'Course details', lessons: 'Lessons & samples', labs: 'Practical labs', review: 'Review & publish', learners: 'Move learners', history: 'Audit history' };
+const moveLabels: [string, string][] = [
+  ['learners', 'Learners on this version'], ['enrolmentsAdded', 'New enrolments in the target'],
+  ['progressCopied', 'Lesson progress copied (lesson unchanged)'], ['progressInChangedLessons', 'Lesson progress kept, marked "updated since you read it"'], ['progressNotCarried', 'Lesson progress not carried (lesson removed or already present)'],
+  ['assignmentsCopied', 'Assignments copied with results'], ['assignmentsCodeOnly', 'Assignments kept as code only (assignment changed)'], ['assignmentsNotCarried', 'Assignments not carried'],
+  ['labSubmissionsCopied', 'Lab checkpoints copied (form unchanged)'], ['labDraftsAdapted', 'Lab drafts moved to the new form'], ['labSubmissionsForAssessor', 'Submitted labs on a changed form (assessor to review)'], ['labSubmissionsNotCarried', 'Lab checkpoints not carried'],
+  ['quizAttemptsCopied', 'Final quiz attempts carried'], ['quizAttemptsNotCarried', 'Final quiz attempts not carried'], ['assessmentResultsCopied', 'Written test and practical results carried'],
+];
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 function failure(error: unknown) {
   const code = (error as { code?: string })?.code;
@@ -40,6 +47,9 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
   const [allVersions, setAllVersions] = useState(false);
   const [preview, setPreview] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [movePreview, setMovePreview] = useState<MoveCounts | null>(null);
+  const [moveHistory, setMoveHistory] = useState<MoveRecord[] | null>(null);
   const lifetime = useRef(new AbortController());
   const loadRequest = useRef<AbortController | null>(null);
   const lessonRequest = useRef<AbortController | null>(null);
@@ -57,7 +67,7 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
   function adopt(next: AdminDetail) {
     setCourses(old => old.some(item => item.versionId === next.course.versionId) ? old.map(item => item.versionId === next.course.versionId ? next.course : item) : [...old, next.course]);
     setNeedsReload(false); setDetail(next); setForm(next.course); setLabs(next.labRequirements);
-    setLesson(null); setLessonOriginal(null); setBlocks([]); setPreview(false); setConfirmed(false);
+    setLesson(null); setLessonOriginal(null); setBlocks([]); setPreview(false); setConfirmed(false); setMoveTarget(''); setMovePreview(null); setMoveHistory(null);
   }
   function report(cause: unknown) {
     if ((cause as { code?: string }).code === '42501') { setDenied(true); setDetail(null); setForm(null); setBlocks([]); setLessonOriginal(null); }
@@ -116,6 +126,21 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
   }
   function changeCourse<K extends keyof AdminCourse>(key: K, value: AdminCourse[K]) { setForm(old => old ? { ...old, [key]: value } : old); }
   function changeLab(index: number, patch: Partial<AdminLab>) { setLabs(old => old.map((lab, i) => i === index ? { ...lab, ...patch } : lab)); }
+  const moveTargets = course ? courses.filter(item => item.courseId === course.courseId && item.status === 'published' && item.version > course.version) : [];
+  useEffect(() => {
+    if (tab !== 'learners' || !course || moveHistory) return;
+    const abort = new AbortController();
+    api.moves(course.courseId, abort.signal).then(list => { if (!abort.signal.aborted) setMoveHistory(list); }).catch(cause => { if (!abort.signal.aborted) report(cause); });
+    return () => abort.abort();
+  }, [api, tab, course, moveHistory]);
+  async function previewMove() {
+    if (!course || !moveTarget || !canAct) return;
+    const signal = lifetime.current.signal;
+    setBusy(true); setError(''); setNotice(''); setMovePreview(null); setConfirmed(false);
+    try { const counts = await api.moveLearners(course.versionId, moveTarget, true, note.trim(), null, signal); if (!signal.aborted) setMovePreview(counts); }
+    catch (cause) { if (!signal.aborted) report(cause); }
+    finally { if (!signal.aborted) setBusy(false); }
+  }
   const readyToPublish = !!course && course.status === 'draft' && course.reviewedRevision === course.revision && course.accessTier !== 'unassigned';
 
   return <main id="main-content" className="wrap course-admin">
@@ -151,6 +176,21 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
             <button disabled={!canAct || !confirmed || dirty} onClick={() => void run(signal => api.clone(course, note.trim(), signal), 'New draft created. Earlier enrollment and progress stay with their original version.')}>Create new draft version</button>
             {course.status === 'published' ? <button disabled={!canAct || !confirmed || dirty} onClick={() => void run(signal => api.withdraw(course, note.trim(), signal), 'Course version withdrawn. Enrollment and progress history are retained.')}>Withdraw version</button> : null}</div>
           <p className="meta">Publication changes visibility in the connected course database. Withdrawal removes learning access to this version. Neither action deploys the website or enables certificates or payments.</p>
+        </section> : null}
+        {tab === 'learners' ? <section className="admin-review"><h2>Move learners to a newer version</h2>
+          <p>Moves everyone enrolled in this version to a later published version of the same course. Progress, assignment code, lab checkpoints and quiz attempts carry over lesson by lesson where the content still matches. Nothing in this version is deleted. If this version is still published it is withdrawn in the same step. Each pair of versions can be moved once.</p>
+          {course.status === 'draft' ? <p>Drafts have no learners. Publish this version first.</p> : !moveTargets.length ? <p>No later published version of this course exists yet.</p> : <>
+            <label>Move learners to<select value={moveTarget} disabled={frozen} onChange={event => { setMoveTarget(event.target.value); setMovePreview(null); setConfirmed(false); }}><option value="" disabled>Select a later version</option>{moveTargets.map(item => <option key={item.versionId} value={item.versionId}>Version {item.version} · {item.title}</option>)}</select></label>
+            <div className="admin-actions"><button disabled={!canAct || !moveTarget} onClick={() => void previewMove()}>Preview the move</button></div>
+            {movePreview ? <>
+              <table className="admin-move-counts"><caption>Preview: nothing has changed yet</caption><tbody>{moveLabels.map(([key, label]) => <tr key={key}><th scope="row">{label}</th><td>{String(movePreview[key] ?? 0)}</td></tr>)}<tr><th scope="row">This version is withdrawn</th><td>{movePreview.withdrawsSource ? 'Yes' : 'No (already withdrawn)'}</td></tr></tbody></table>
+              <label className="admin-inline"><input type="checkbox" checked={confirmed} disabled={frozen} onChange={event => setConfirmed(event.target.checked)} /> I have checked these numbers and want to move these learners.</label>
+              <div className="admin-actions"><button className="primary" disabled={!canAct || !confirmed} onClick={() => void run(async signal => { await api.moveLearners(course.versionId, moveTarget, false, note.trim(), movePreview, signal); }, 'Learners moved. The move is recorded in both versions\' audit history.')}>Move learners</button></div>
+              <p className="meta">If anyone enrols, reads or submits work after the preview, the counts change and the move stops. Preview again to continue.</p>
+            </> : null}
+          </>}
+          <h3>Earlier moves for this course</h3>
+          {!moveHistory ? <p role="status">Loading moves…</p> : moveHistory.length ? <ol className="admin-audit">{moveHistory.map(item => <li key={item.id}><strong>Version {item.fromVersion} to version {item.toVersion} · {String(item.counts.learners ?? 0)} learners</strong><p>{item.note}</p><span className="meta">{new Date(item.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · actor <span title={item.actorId}>{item.actorId.slice(0, 8)}</span></span></li>)}</ol> : <p>No learners have been moved for this course.</p>}
         </section> : null}
         {tab === 'history' ? <section><h2>Audit history</h2>{detail.audit.length ? <ol className="admin-audit">{detail.audit.map(event => <li key={event.id}><strong>{event.action.replaceAll('_', ' ')}</strong><p>{event.note}</p><span className="meta">{new Date(event.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · revision {event.revision} · actor <span title={event.actorId}>{event.actorId.slice(0, 8)}</span></span></li>)}</ol> : <p>No administration actions have been recorded for this version.</p>}</section> : null}
       </>}

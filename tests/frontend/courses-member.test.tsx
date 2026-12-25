@@ -243,3 +243,19 @@ it('places lesson navigation inside the reading column, after the reading contro
   expect(within(navigation).getByRole('button', { name: /Previous lesson/ })).toBeInTheDocument();
   expect(within(navigation).getByRole('button', { name: /Next lesson/ })).toHaveClass('primary');
 });
+
+it('flags a lesson that changed after it was read until the learner marks it read again', async () => {
+  const onSaved = vi.fn();
+  const save = vi.fn()
+    .mockResolvedValueOnce({ lesson_id: 'protected', last_block: 1, read_at: '2026-11-06', updated_at: 'now', content_updated_at: '2026-12-25' })
+    .mockResolvedValue({ lesson_id: 'protected', last_block: 1, read_at: '2026-11-06', updated_at: 'later', content_updated_at: null });
+  render(<MemberLesson api={{ save } as unknown as CourseApi} lesson={protectedLesson} blocks={blocks} initialProgress={{ lessonId: 'protected', lastBlock: 1, readAt: '2026-11-06', updatedAt: 'before', contentUpdatedAt: '2026-12-25' }} canSave onSaved={onSaved} onDenied={vi.fn()} />);
+  expect(screen.getByText(/This lesson was updated after you read it/)).toBeInTheDocument();
+  await screen.findByText('Reading position saved.');
+  expect(screen.getByText(/This lesson was updated after you read it/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Mark as read again'));
+  await waitFor(() => expect(screen.queryByText(/This lesson was updated after you read it/)).not.toBeInTheDocument());
+  expect(save).toHaveBeenLastCalledWith('protected', 1, true, expect.anything());
+  expect(screen.getByText('Marked as read')).toBeDisabled();
+  expect(onSaved).toHaveBeenLastCalledWith(expect.objectContaining({ contentUpdatedAt: null }));
+});

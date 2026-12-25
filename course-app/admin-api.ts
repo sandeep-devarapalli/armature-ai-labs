@@ -21,6 +21,9 @@ export interface AdminDetail {
   labRequirements: AdminLab[];
   audit: { id: string; action: string; actorId: string; createdAt: string; note: string; revision: number }[];
 }
+// Counts returned by admin_move_course_learners; a dry run also lists submitted labs left for the assessor.
+export type MoveCounts = Record<string, number | boolean> & { dryRun?: boolean; labForAssessor?: { userId: string; moduleId: string; status: string }[] };
+export interface MoveRecord { id: string; fromVersion: number; toVersion: number; actorId: string; note: string; counts: MoveCounts; withdrewSource: boolean; createdAt: string }
 export function courseAdminApi(client: SupabaseClient) {
   async function rpc<T>(name: string, args = {}, signal?: AbortSignal): Promise<T> {
     let request = client.rpc(name, args);
@@ -42,5 +45,7 @@ export function courseAdminApi(client: SupabaseClient) {
     publish: (course: AdminCourse, note: string, signal?: AbortSignal) => rpc<void>('admin_publish_course_version', args(course, note), signal),
     withdraw: (course: AdminCourse, note: string, signal?: AbortSignal) => rpc<void>('admin_withdraw_course_version', args(course, note), signal),
     clone: (course: AdminCourse, note: string, signal?: AbortSignal) => rpc<string>('admin_clone_course_version', args(course, note), signal),
+    moveLearners: (from: string, to: string, dryRun: boolean, note: string, expected: MoveCounts | null, signal?: AbortSignal) => rpc<MoveCounts>('admin_move_course_learners', { p_from: from, p_to: to, p_dry_run: dryRun, p_note: note, p_expected: expected }, signal),
+    moves: (courseId: string, signal?: AbortSignal) => rpc<MoveRecord[]>('admin_list_course_moves', { p_course_id: courseId }, signal),
   };
 }
