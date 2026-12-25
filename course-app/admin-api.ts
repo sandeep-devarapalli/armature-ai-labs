@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { learnerDashboardCalls } from './learner-dashboard';
 import type { Block } from './types';
 import type { LessonSummary } from './member-api';
 
@@ -34,6 +35,7 @@ export function courseAdminApi(client: SupabaseClient) {
   }
   const args = (course: AdminCourse, note: string) => ({ p_version_id: course.versionId, p_expected_revision: course.revision, p_note: note });
   return {
+    ...learnerDashboardCalls(rpc),
     access: (signal?: AbortSignal) => rpc<{ allowed: boolean }>('get_course_admin_access', {}, signal),
     list: (signal?: AbortSignal) => rpc<AdminCourse[]>('admin_list_course_versions', {}, signal),
     detail: (id: string, signal?: AbortSignal) => rpc<AdminDetail>('admin_get_course_version', { p_version_id: id }, signal),

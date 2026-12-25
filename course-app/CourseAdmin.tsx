@@ -3,12 +3,13 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { courseAdminApi, type AdminCourse, type AdminDetail, type AdminLab, type MoveCounts, type MoveRecord } from './admin-api';
 import { CourseBlockEditor } from './CourseBlockEditor';
 import { ContentBlock } from './LessonBlocks';
+import { LearnerSummary, LearnerTable } from './LearnerDashboard';
 import type { LessonSummary } from './member-api';
 import type { Block } from './types';
 import './course-admin.css';
 
-type Tab = 'details' | 'lessons' | 'labs' | 'review' | 'learners' | 'history';
-const tabNames: Record<Tab, string> = { details: 'Course details', lessons: 'Lessons & samples', labs: 'Practical labs', review: 'Review & publish', learners: 'Move learners', history: 'Audit history' };
+type Tab = 'details' | 'lessons' | 'labs' | 'review' | 'learners' | 'move' | 'history';
+const tabNames: Record<Tab, string> = { details: 'Course details', lessons: 'Lessons & samples', labs: 'Practical labs', review: 'Review & publish', learners: 'Learners', move: 'Move learners', history: 'Audit history' };
 const moveLabels: [string, string][] = [
   ['learners', 'Learners on this version'], ['enrolmentsAdded', 'New enrolments in the target'],
   ['progressCopied', 'Lesson progress copied (lesson unchanged)'], ['progressInChangedLessons', 'Lesson progress kept, marked "updated since you read it"'], ['progressNotCarried', 'Lesson progress not carried (lesson removed or already present)'],
@@ -96,6 +97,14 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
     catch (cause) { if (!abort.signal.aborted) report(cause); }
     finally { if (!abort.signal.aborted) setLoading(false); }
   }
+  // From the learner summary: open the course's latest version on its Learners tab.
+  async function openLearners(courseId: string) {
+    const ofCourse = courses.filter(item => item.courseId === courseId).sort((a, b) => b.version - a.version);
+    const latest = ofCourse.find(item => item.status !== 'draft') ?? ofCourse[0];
+    if (!latest) return;
+    await openVersion(latest.versionId);
+    setTab('learners');
+  }
   async function openLesson(next: LessonSummary) {
     if (frozen || lessonDirty) return;
     lessonRequest.current?.abort();
@@ -128,7 +137,7 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
   function changeLab(index: number, patch: Partial<AdminLab>) { setLabs(old => old.map((lab, i) => i === index ? { ...lab, ...patch } : lab)); }
   const moveTargets = course ? courses.filter(item => item.courseId === course.courseId && item.status === 'published' && item.version > course.version) : [];
   useEffect(() => {
-    if (tab !== 'learners' || !course || moveHistory) return;
+    if (tab !== 'move' || !course || moveHistory) return;
     const abort = new AbortController();
     api.moves(course.courseId, abort.signal).then(list => { if (!abort.signal.aborted) setMoveHistory(list); }).catch(cause => { if (!abort.signal.aborted) report(cause); });
     return () => abort.abort();
@@ -151,7 +160,7 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
         <label>Course version<select aria-label="Course version" value={selection} disabled={frozen || dirty} onChange={event => void openVersion(event.target.value)}><option value="" disabled>Select a course to review</option>{visibleCourses.map(item => <option key={item.versionId} value={item.versionId}>{item.title} · v{item.version} · {item.status}</option>)}</select></label>
         {selection ? <button disabled={frozen} onClick={() => void openVersion(selection, true)}>{dirty ? 'Discard edits and reload' : 'Reload version'}</button> : null}
       </section>
-      {loading ? <p role="status">Loading course administration…</p> : !course || !form ? <p>Select a course version. No content or publication status changes until you save an action.</p> : <>
+      {loading ? <p role="status">Loading course administration…</p> : !course || !form ? <><p>Select a course version. No content or publication status changes until you save an action.</p>{!selection ? <LearnerSummary api={api} onOpen={courseId => openLearners(courseId)} /> : null}</> : <>
         <section className="admin-course-summary"><h2>{course.title}</h2><p className="meta">Version {course.version} · {course.status} · revision {course.revision} · {course.moduleCount} modules · {course.lessonCount} lessons{course.clonedFromVersionId ? ` · Based on version ${courses.find(item => item.versionId === course.clonedFromVersionId)?.version ?? "recorded in history"}` : ""}</p><p>{course.reviewedRevision === course.revision ? 'Current version review recorded.' : 'Current content needs review before publication.'}{!isDraft ? ' Published and withdrawn versions are read-only; create a new draft to make corrections.' : ''}</p></section>
         <nav className="admin-tabs" aria-label="Administration sections">{(Object.keys(tabNames) as Tab[]).map(value => <button key={value} aria-current={tab === value ? 'page' : undefined} disabled={frozen || (dirty && value !== tab)} onClick={() => { setTab(value); setError(''); setConfirmed(false); }}>{tabNames[value]}</button>)}</nav>
         <div className="admin-change-note"><label>Change or review note<textarea value={note} disabled={frozen} onChange={event => setNote(event.target.value)} placeholder="Explain the change or record what you reviewed." /></label><p className="meta">Required for each saved action. Recorded with your account in the audit history.</p>{needsReload ? <p role="status">Reload this version before making further changes.</p> : null}{dirty ? <p role="status">Unsaved edits · save this section or discard before navigating.</p> : null}</div>
@@ -177,7 +186,8 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
             {course.status === 'published' ? <button disabled={!canAct || !confirmed || dirty} onClick={() => void run(signal => api.withdraw(course, note.trim(), signal), 'Course version withdrawn. Enrollment and progress history are retained.')}>Withdraw version</button> : null}</div>
           <p className="meta">Publication changes visibility in the connected course database. Withdrawal removes learning access to this version. Neither action deploys the website or enables certificates or payments.</p>
         </section> : null}
-        {tab === 'learners' ? <section className="admin-review"><h2>Move learners to a newer version</h2>
+        {tab === 'learners' ? <LearnerTable api={api} courseId={course.courseId} courseTitle={course.title} /> : null}
+        {tab === 'move' ? <section className="admin-review"><h2>Move learners to a newer version</h2>
           <p>Moves everyone enrolled in this version to a later published version of the same course. Progress, assignment code, lab checkpoints and quiz attempts carry over lesson by lesson where the content still matches. Nothing in this version is deleted. If this version is still published it is withdrawn in the same step. Each pair of versions can be moved once.</p>
           {course.status === 'draft' ? <p>Drafts have no learners. Publish this version first.</p> : !moveTargets.length ? <p>No later published version of this course exists yet.</p> : <>
             <label>Move learners to<select value={moveTarget} disabled={frozen} onChange={event => { setMoveTarget(event.target.value); setMovePreview(null); setConfirmed(false); }}><option value="" disabled>Select a later version</option>{moveTargets.map(item => <option key={item.versionId} value={item.versionId}>Version {item.version} · {item.title}</option>)}</select></label>

@@ -1,3 +1,4 @@
+import { LearnerSummary, LearnerTable } from './LearnerDashboard';
 import { useEffect, useState } from 'react';
 import type { CourseApi, LabAssessment, LabCheckpoint, LabQueueItem, LabStatus, LabSubmissionDetail, MyCourseLabs } from './member-api';
 import { LabChecksList, LabPhotos, LabStatusBadge, LabValuesView } from './LabForm';
@@ -45,6 +46,8 @@ export function LabOverview({ api, versionId, refreshKey, onOpenModule, labsOnly
 
 // Assessor page: queue, submission detail, approve or return, and written test and practical results.
 export function LabReviews({ api }: { api: CourseApi }) {
+  const [section, setSection] = useState<'submissions' | 'learners'>('submissions');
+  const [learnerCourse, setLearnerCourse] = useState<{ id: string; title: string } | null>(null);
   const [tab, setTab] = useState<LabStatus>('submitted');
   const [queue, setQueue] = useState<LabQueueItem[] | null>(null);
   const [detail, setDetail] = useState<LabSubmissionDetail | null>(null);
@@ -92,6 +95,9 @@ export function LabReviews({ api }: { api: CourseApi }) {
   const sub = detail?.submission;
   return <div className="lab-reviews wrap">
     <h1 tabIndex={-1}>Lab reviews</h1>
+    <nav className="lab-sections" aria-label="Lab review sections">{(['submissions', 'learners'] as const).map(value => <button key={value} type="button" aria-current={section === value ? 'page' : undefined} onClick={() => { setSection(value); setLearnerCourse(null); }}>{value === 'submissions' ? 'Submissions' : 'Learners'}</button>)}</nav>
+    {section === 'learners' ? learnerCourse ? <><button type="button" className="link-button" onClick={() => setLearnerCourse(null)}>All lab courses</button><h2>{learnerCourse.title}</h2><LearnerTable api={api} courseId={learnerCourse.id} courseTitle={learnerCourse.title} /></>
+      : <LearnerSummary api={api} onOpen={(id, title) => setLearnerCourse({ id, title })} /> : <>
     <div className="lab-tabs" role="tablist" aria-label="Submission status">{(['submitted', 'returned', 'approved', 'draft'] as LabStatus[]).map(s =>
       <button key={s} role="tab" aria-selected={tab === s} onClick={() => { setTab(s); setDetail(null); }}>{s === 'submitted' ? 'Waiting for review' : s[0].toUpperCase() + s.slice(1)}</button>)}</div>
     {error ? <p role="alert" className="error">{error}</p> : null}
@@ -126,5 +132,6 @@ export function LabReviews({ api }: { api: CourseApi }) {
         {message ? <p role="status" className="lab-message">{message}</p> : null}
       </>}</section>
     </div>
+    </>}
   </div>;
 }

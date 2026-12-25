@@ -1,3 +1,4 @@
+import { learnerDashboardCalls } from './learner-dashboard';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Block } from './types';
 
@@ -93,6 +94,7 @@ export function courseApi(client: SupabaseClient) {
     return data as T;
   }
   return {
+    ...learnerDashboardCalls(rpc),
     publicCatalog: (signal?: AbortSignal) => rpc<CatalogueCourse[]>('get_public_course_catalog', {}, signal),
     catalog: (signal?: AbortSignal) => rpc<MemberCourse[]>('get_my_course_catalog', {}, signal),
     membership: (signal?: AbortSignal) => rpc<CourseMembership>('get_course_membership', {}, signal),
