@@ -9,3 +9,8 @@ export declare function wormLock(mu: number): { lead: number; friction: number; 
 export declare function diffTurn(radius: number, track?: number, wheel?: number, speed?: number): { inner: number; outer: number; carrier: number; spider: number };
 export declare const RV: { z1: number; z2: number; pins: number; ratio: number };
 export declare function rvAngles(input: number): { output: number; crank: number; eccentric: number };
+export declare const BRIDGE_STATES: { name: string; closed: string[]; flow: string; text: string }[];
+export declare const STEPPER: { holding: number; friction: number; step: number; micro: number; teeth: number };
+export declare function stepperLag(sent: number): { asked: number; shaft: number; pull: number; most: number };
+export declare function smaShare(temperature: number, heating: boolean): number;
+export declare function smaState(value: number): { heating: boolean; temperature: number; share: number; shortened: number };
