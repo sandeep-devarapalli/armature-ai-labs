@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import type { Block, Question } from './types';
+import { optionOrder } from './option-order';
 
 // Unicode subscript and superscript characters (₁, ₄, ², ⁻¹ and so on) are drawn tiny or from a fallback font
 // in Space Mono, so runs of them are turned into real <sub>/<sup> elements with ordinary characters.
@@ -94,10 +95,13 @@ class InteractiveBoundary extends Component<{ block: Block; children: ReactNode 
 function PracticeQuestion({ question, index }: { question: Question; index: number }) {
   const [choice, setChoice] = useState('');
   const [checked, setChecked] = useState(false);
+  const [order] = useState(() => optionOrder(question));
+  // The admin editor can add or remove options while the preview is open; the written order is used until it reopens.
+  const options = order.length === question.options.length ? order.map(position => question.options[position]) : question.options;
   const correct = question.options.find(option => option.id === choice)?.isCorrect;
   return <fieldset className="question">
     <legend><span className="eyebrow">Question {index + 1}</span><Rich html={question.question} /></legend>
-    {question.options.map(option => <label className={`answer ${checked && option.isCorrect ? 'correct-answer' : ''}`} key={option.id}>
+    {options.map(option => <label className={`answer ${checked && option.isCorrect ? 'correct-answer' : ''}`} key={option.id}>
       <input type="radio" name={question.id} checked={choice === option.id} onChange={() => { setChoice(option.id); setChecked(false); }} />
       <Rich html={option.text} />
     </label>)}
