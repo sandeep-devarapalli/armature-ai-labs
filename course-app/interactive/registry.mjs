@@ -1,4 +1,7 @@
 export const scenes = Object.freeze({
+  'bridge-states': { title: 'The four states of a motor bridge', label: 'State', min: 0, max: 3, step: 1, initial: 0, unit: 'of 3', kind: 'actuator', description: 'Four switches around a motor: forward, reverse, brake and coast. Red shows the closed switches and the path of the current. Two switches on the same side must never be closed together.' },
+  'stepper-microstep': { title: 'Microsteps and friction', label: 'Microsteps sent', min: 0, max: 32, step: 1, initial: 6, unit: 'of 32', kind: 'actuator', description: 'Our example stepper: 0.59 N·m of holding torque and 0.06 N·m of friction. One full step is 1.8°, or 32 microsteps. Angles are drawn 32 times too large. The shaft waits until the pull is larger than the friction, then follows behind.' },
+  'sma-loop': { title: 'Heating and cooling a shape-memory wire', label: 'Heat, then cool', min: 0, max: 140, step: 1, initial: 0, unit: '°C of change', kind: 'actuator', description: 'Our 200 mm latch wire over one heating (0 to 70) and one cooling (70 to 140) between 25 and 95 °C, always pulled by its return spring. It shortens by up to 8 mm. The temperatures are illustrative; the supplier gives them for each wire.' },
   'srm-exploded': { title: 'Inside a switched reluctance motor', label: 'Rotor pulled out', min: 0, max: 40, step: 5, initial: 25, unit: 'mm', kind: '3d', description: 'An 8/6 switched reluctance motor about 40 mm across: a laminated steel stator with 8 wound poles (4 phases) and a laminated 6-tooth steel rotor on its shaft. There are no magnets anywhere. Slide the rotor out of the stator to see the parts.' },
   'srm-rotation': { title: 'Which phase fires', label: 'Rotor angle', min: 0, max: 60, step: 1, initial: 5, unit: '°', kind: '3d', description: 'End view of an 8/6 switched reluctance motor. Each phase fires while a rotor tooth is up to 15° short of lining up with its pair of poles, then hands over to the next phase.' },
   'axial-exploded': { title: 'Inside an axial-flux motor', label: 'Rotors pulled apart', min: 0, max: 40, step: 5, initial: 20, unit: 'mm', kind: '3d', description: 'Our twin-rotor axial-flux motor, about 120 mm across and 44 mm thick: a yokeless stator of 12 coil-wound, skewed teeth between two steel rotor discs, each carrying 10 magnets (red north, blue south). Slide the rotors apart along the shaft to see the parts.' },
@@ -18,6 +21,27 @@ export const scenes = Object.freeze({
   'pic-timing': { title: 'Oscillator and instruction timing', label: 'Oscillator frequency', min: 1, max: 20, step: 1, initial: 4, unit: 'MHz', kind: '2d', description: 'For the PIC mid-range timing model used here (the PIC16F84A is rated to 20 MHz), four oscillator periods make one instruction cycle. A normal instruction uses one cycle; a taken control-flow change can use two. Device-specific instructions and clock configuration still need checking.' },
   'pic-register': { title: 'An eight-bit output latch', label: 'Unsigned latch value', min: 0, max: 255, step: 1, initial: 85, unit: '', kind: '2d', description: 'Bit 7 has weight 128 and bit 0 has weight 1. A one in an output latch requests a high level only when the corresponding pin is configured as a digital output. Actual pin current and alternate functions are separate constraints.' },
 });
+// Robot Actuators Lesson 14.1: which switches are closed (T top, B bottom, L left, R right) and which way current runs in the motor.
+export const BRIDGE_STATES = [
+  { name: 'Forward', closed: ['TL', 'BR'], flow: 'right', text: 'Top left and bottom right are closed. Current flows through the motor from left to right.' },
+  { name: 'Reverse', closed: ['TR', 'BL'], flow: 'left', text: 'The other two corners are closed. Same battery, current the other way: the motor turns back.' },
+  { name: 'Brake', closed: ['BL', 'BR'], flow: 'left', text: 'Both low switches join the wires of the motor. While it still turns, it drives a current that slows it down.' },
+  { name: 'Coast', closed: [], flow: '', text: 'All switches are open. No current and no braking: friction slowly stops the motor.' },
+];
+// Lesson 14.2: restoring torque Th sin(50 lag); the shaft moves only once it exceeds the friction. Angles in degrees.
+export const STEPPER = { holding: .59, friction: .06, step: 1.8, micro: 32, teeth: 50 };
+export function stepperLag(sent) {
+  const asked = sent * STEPPER.step / STEPPER.micro, most = Math.asin(STEPPER.friction / STEPPER.holding) * 180 / Math.PI / STEPPER.teeth;
+  const shaft = Math.max(0, asked - most), pull = Math.min(STEPPER.friction, STEPPER.holding * Math.sin(STEPPER.teeth * (asked - shaft) * Math.PI / 180));
+  return { asked, shaft, pull, most };
+}
+// Lesson 14.3: share of the 8 mm stroke at a wire temperature; heating and cooling take different paths.
+export function smaShare(temperature, heating) { return 1 / (1 + Math.exp(-(temperature - (heating ? 72.5 : 47.5)) / 3)); }
+export function smaState(value) {
+  const heating = value <= 70, temperature = heating ? 25 + value : 95 - (value - 70);
+  const share = value === 0 || value === 140 ? 0 : smaShare(temperature, heating);
+  return { heating, temperature, share, shortened: 8 * share };
+}
 // Standard index-plate hole circles (Brown and Sharpe plates 1 to 3).
 const HOLE_CIRCLES = [18, 15, 16, 17, 19, 20, 21, 23, 27, 29, 31, 33, 37, 39, 41, 43, 47, 49];
 export function indexingPlan(n) {
@@ -70,6 +94,9 @@ export function validInteractive(c) {
 }
 export function measurements(id, value) {
   switch (id) {
+    case 'bridge-states': return `${BRIDGE_STATES[value].name}. ${BRIDGE_STATES[value].text}`;
+    case 'stepper-microstep': { const m = stepperLag(value); return value === 0 ? 'Nothing sent yet. The shaft rests exactly where it was asked to be.' : m.shaft === 0 ? `Asked for ${m.asked.toFixed(3)}°, but the shaft has not moved. Its pull is ${m.pull.toFixed(3)} N·m, still less than the 0.060 N·m of friction.` : `Asked for ${m.asked.toFixed(3)}°, and the shaft is at ${m.shaft.toFixed(3)}°. It follows now, but stays ${m.most.toFixed(2)}° behind, about two microsteps.`; }
+    case 'sma-loop': { const w = smaState(value), at = `${w.temperature} °C, ${w.heating ? 'heating' : 'cooling'}: shortened by ${w.shortened.toFixed(1)} mm of 8. `; return at + (value === 0 ? 'Cold, and pulled long by the spring.' : w.heating ? (w.share < .15 ? 'Warming, but the wire has barely moved yet.' : w.share < .85 ? 'Most of the movement happens within a few degrees.' : 'Fully short. More heat adds no movement, only risk.') : (w.share > .85 ? 'Cooling, but still short. Compare this temperature with the heating path.' : w.share > .15 ? 'Letting go: the spring stretches the wire again.' : 'Long again, ready for the next pull.')); }
     case 'milling-workholding': return `Ideal work-contact force: ${((1-value)*100).toFixed(0)}% of screw force; heel reaction: ${(value*100).toFixed(0)}%. Both contacts must remain supported.`;
     case 'lathe-motion': return `Axial advance: ${(value*.2).toFixed(2)} mm at 0.20 mm/rev.`;
     case 'tool-geometry': return `Rake ${value}° + clearance 7° + wedge ${83-value}° = 90°.`;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import type { Block } from '../types';
 import { measurements, scenes, validInteractive } from './registry.mjs';
+import { ActuatorScene } from './ActuatorScenes';
 import './interactive.css';
 
 type SceneHandle = { update(value: number, view: number): void; dispose(): void };
@@ -30,6 +31,7 @@ function LiveDiagram({ id, initial }: { id: string; initial: number }) {
   useEffect(() => { scene.current?.update(value, view); }, [value, view]);
   return <div className="interactive-live">
     {spec.kind === '3d' ? <div ref={host} className="interactive-canvas" role="img" aria-label={`${spec.title}. ${measurements(id, value)}`} /> :
+      spec.kind === 'actuator' ? <ActuatorScene id={id} value={value} /> :
       <svg viewBox="0 0 720 220" role="img" aria-label={measurements(id,value)}>
         <title>{spec.title}</title>
         {id === 'pic-register' ? Array.from({length:8},(_,i)=>{const bit=7-i,high=!!(value & (1<<bit));return <g key={bit}>

@@ -8,7 +8,7 @@ import './catalogue.css';
 const editorial: Record<string, { subject: string; title: string; summary: string }> = {
   'ai-in-robotics': { subject: 'Robotics', title: 'Artificial Intelligence in Robotics', summary: 'Explore robot geometry, control, learning, perception and planning through worked examples.' },
   'intro-to-robotics': { subject: 'Robotics', title: 'Introduction to Robotics', summary: 'Discover how robot joints, motors, sensors and control work together. Start with everyday observations.' },
-  'robot-actuators': { subject: 'Robotics', title: 'Robot Actuators', summary: 'Understand torque, motors, gearing, mechanical design and joint control.' },
+  'robot-actuators': { subject: 'Robotics', title: 'Robot Actuators', summary: 'Size, build, drive and test a robot joint, and know when another actuator fits better.' },
   'ros2-for-robotics': { subject: 'Robotics', title: 'ROS 2 for Robotics', summary: 'Build robot software with ROS 2, from your first node to a robot that maps and navigates by itself.' },
   'computer-networking-for-robotics': { subject: 'Robotics', title: 'Computer Networking for Robotics', summary: 'Learn how robots talk, from the cable inside one rover to a whole fleet reporting to the cloud.' },
   'robotic-manipulation': { subject: 'Robotics', title: 'Robotic Manipulation', summary: 'Teach a robot arm to see objects in 3D, grasp them in clutter and learn new skills, with an autograded Python assignment in every module.' },
