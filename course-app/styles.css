@@ -1358,3 +1358,21 @@ blockquote {
 .assignment-failures { margin: 6px 0; padding-left: 1.2rem; }
 .assignment-failures pre { overflow: auto; max-height: 22rem; padding: 10px; background: var(--paper); border: 1px solid var(--line); font: 11.5px/1.5 'Space Mono', monospace; white-space: pre; }
 @media (max-width: 700px) { .assignment-editor textarea, .assignment-readonly { min-height: 18rem; font-size: 12px; } }
+
+/* Learner dashboard (admin Learners tab, admin home summary, lab reviews Learners section) */
+.learner-table-wrap { overflow-x: auto; margin: 12px 0 24px; }
+.learner-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.learner-table th, .learner-table td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.learner-table thead th { font-weight: 600; white-space: nowrap; }
+.learner-table td { font-variant-numeric: tabular-nums; }
+.learner-table small { margin-left: 6px; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.learner-filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; margin: 12px 0; }
+.learner-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.learner-filters .admin-inline { flex-direction: row; align-items: center; }
+.lab-chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; white-space: nowrap; }
+.lab-chip-submitted { border-color: var(--accent); }
+.lab-chip-approved { font-weight: 600; }
+.stage { white-space: nowrap; }
+.stage-stalled { font-weight: 600; }
+.lab-sections { display: flex; gap: 8px; margin-bottom: 16px; }
+.lab-sections [aria-current=page] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
