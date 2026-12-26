@@ -27,7 +27,7 @@ for (const file of files) {
     assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'), hash, 'Pyodide file does not match its pinned hash: ' + name);
     pyodideSeen.add(name); continue;
   }
-  assert(/^(index\.html|404\.html|robots\.txt|_headers|grader\/worker-[\w-]+\.js|assets\/[\w.-]+\.(js|css|woff2?|ttf)|brand\/editorial-2026-09\/(editable\/lockup-(light|dark)\.svg|fonts\/SpaceMono-(Regular|Bold)\.ttf))$/.test(name), 'Unexpected release file: ' + name);
+  assert(/^(index\.html|404\.html|robots\.txt|_headers|_redirects|grader\/worker-[\w-]+\.js|assets\/[\w.-]+\.(js|css|woff2?|ttf)|brand\/editorial-2026-09\/(editable\/lockup-(light|dark)\.svg|fonts\/SpaceMono-(Regular|Bold)\.ttf))$/.test(name), 'Unexpected release file: ' + name);
   if (/\.(js|html|css)$/.test(name)) text.push(await readFile(file, 'utf8'));
 }
 const bundle = text.join('\n');
@@ -42,6 +42,11 @@ assert(!/sb_secret_[A-Za-z0-9_-]{15,}|service_role|private-assessments|questionB
 assert(!bundle.includes('Local test password'), 'Local password control in release.');
 assert(!bundle.includes('Local preview'), 'Local-preview title in release.');
 for (const [name, expected] of Object.entries(courseHostingAssets(backendOrigin))) assert.equal(await readFile(path.join(root, name), 'utf8'), expected, 'Hosting asset mismatch: ' + name);
+// Every app path that is not / must be served by a hosting rule, or opening it directly shows the 404 page.
+const redirects = await readFile(path.join(root, '_redirects'), 'utf8');
+const appPaths = new Set([...bundle.matchAll(/location\.pathname\s*===?\s*["'`](\/[^"'`]+)["'`]/g)].map(match => match[1]));
+assert(appPaths.has('/admin/courses'), 'Expected the course administration path in the release.');
+for (const appPath of appPaths) assert(redirects.split('\n').includes(`${appPath} / 200`), 'No hosting rule for app path: ' + appPath);
 const csp = (await readFile(path.join(root, '_headers'), 'utf8')).match(/Content-Security-Policy: (.*)/)[1];
 const directive = name => csp.split(';').map(part => part.trim()).find(part => part.startsWith(name + ' '));
 // Scripts may come only from the site itself and Cloudflare Web Analytics (static.cloudflareinsights.com), whose beacon reports to cloudflareinsights.com.
