@@ -25,6 +25,13 @@ export interface AdminDetail {
 // Counts returned by admin_move_course_learners; a dry run also lists submitted labs left for the assessor.
 export type MoveCounts = Record<string, number | boolean> & { dryRun?: boolean; labForAssessor?: { userId: string; moduleId: string; status: string }[] };
 export interface MoveRecord { id: string; fromVersion: number; toVersion: number; actorId: string; note: string; counts: MoveCounts; withdrewSource: boolean; createdAt: string }
+export type CourseEmailMode = 'off' | 'pilot' | 'live';
+export interface CourseEmailOverview {
+  mode: CourseEmailMode; pilotRecipients: string[]; sender: string; replyTo: string; dailyLimit: number; pilotDailyLimit: number; updatedAt: string;
+  learners: { enrolled: number; optedIn: number; optedOut: number; notAsked: number };
+  last30Days: { kind: string; pilot: boolean; state: string; emails: number }[];
+  recent: { kind: string; pilot: boolean; state: string; course: string | null; createdAt: string; recipient: string }[];
+}
 export function courseAdminApi(client: SupabaseClient) {
   async function rpc<T>(name: string, args = {}, signal?: AbortSignal): Promise<T> {
     let request = client.rpc(name, args);
@@ -36,6 +43,8 @@ export function courseAdminApi(client: SupabaseClient) {
   const args = (course: AdminCourse, note: string) => ({ p_version_id: course.versionId, p_expected_revision: course.revision, p_note: note });
   return {
     ...learnerDashboardCalls(rpc),
+    emailOverview: (signal?: AbortSignal) => rpc<CourseEmailOverview>('admin_course_email_overview', {}, signal),
+    setEmailMode: (mode: CourseEmailMode, pilotRecipients: string[]) => rpc<CourseEmailOverview>('admin_set_course_email_mode', { p_mode: mode, p_pilot_recipients: pilotRecipients }),
     access: (signal?: AbortSignal) => rpc<{ allowed: boolean }>('get_course_admin_access', {}, signal),
     list: (signal?: AbortSignal) => rpc<AdminCourse[]>('admin_list_course_versions', {}, signal),
     detail: (id: string, signal?: AbortSignal) => rpc<AdminDetail>('admin_get_course_version', { p_version_id: id }, signal),

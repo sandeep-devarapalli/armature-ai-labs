@@ -183,3 +183,9 @@ verify_jwt = false
 
 [functions.venture-pass-webhook]
 verify_jwt = false
+
+[functions.course-nudges]
+verify_jwt = false
+
+[functions.course-email-unsubscribe]
+verify_jwt = false

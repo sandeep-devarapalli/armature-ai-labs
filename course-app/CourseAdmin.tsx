@@ -4,6 +4,7 @@ import { courseAdminApi, type AdminCourse, type AdminDetail, type AdminLab, type
 import { CourseBlockEditor } from './CourseBlockEditor';
 import { ContentBlock } from './LessonBlocks';
 import { LearnerSummary, LearnerTable } from './LearnerDashboard';
+import { CourseEmailPanel } from './CourseEmailPanel';
 import type { LessonSummary } from './member-api';
 import type { Block } from './types';
 import './course-admin.css';
@@ -160,7 +161,7 @@ export default function CourseAdmin({ client, session, blocked = false }: { clie
         <label>Course version<select aria-label="Course version" value={selection} disabled={frozen || dirty} onChange={event => void openVersion(event.target.value)}><option value="" disabled>Select a course to review</option>{visibleCourses.map(item => <option key={item.versionId} value={item.versionId}>{item.title} · v{item.version} · {item.status}</option>)}</select></label>
         {selection ? <button disabled={frozen} onClick={() => void openVersion(selection, true)}>{dirty ? 'Discard edits and reload' : 'Reload version'}</button> : null}
       </section>
-      {loading ? <p role="status">Loading course administration…</p> : !course || !form ? <><p>Select a course version. No content or publication status changes until you save an action.</p>{!selection ? <LearnerSummary api={api} onOpen={courseId => openLearners(courseId)} /> : null}</> : <>
+      {loading ? <p role="status">Loading course administration…</p> : !course || !form ? <><p>Select a course version. No content or publication status changes until you save an action.</p>{!selection ? <><LearnerSummary api={api} onOpen={courseId => openLearners(courseId)} /><CourseEmailPanel api={api} defaultPilot={session.user.email ?? ''} /></> : null}</> : <>
         <section className="admin-course-summary"><h2>{course.title}</h2><p className="meta">Version {course.version} · {course.status} · revision {course.revision} · {course.moduleCount} modules · {course.lessonCount} lessons{course.clonedFromVersionId ? ` · Based on version ${courses.find(item => item.versionId === course.clonedFromVersionId)?.version ?? "recorded in history"}` : ""}</p><p>{course.reviewedRevision === course.revision ? 'Current version review recorded.' : 'Current content needs review before publication.'}{!isDraft ? ' Published and withdrawn versions are read-only; create a new draft to make corrections.' : ''}</p></section>
         <nav className="admin-tabs" aria-label="Administration sections">{(Object.keys(tabNames) as Tab[]).map(value => <button key={value} aria-current={tab === value ? 'page' : undefined} disabled={frozen || (dirty && value !== tab)} onClick={() => { setTab(value); setError(''); setConfirmed(false); }}>{tabNames[value]}</button>)}</nav>
         <div className="admin-change-note"><label>Change or review note<textarea value={note} disabled={frozen} onChange={event => setNote(event.target.value)} placeholder="Explain the change or record what you reviewed." /></label><p className="meta">Required for each saved action. Recorded with your account in the audit history.</p>{needsReload ? <p role="status">Reload this version before making further changes.</p> : null}{dirty ? <p role="status">Unsaved edits · save this section or discard before navigating.</p> : null}</div>
