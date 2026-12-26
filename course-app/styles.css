@@ -1376,3 +1376,9 @@ blockquote {
 .stage-stalled { font-weight: 600; }
 .lab-sections { display: flex; gap: 8px; margin-bottom: 16px; }
 .lab-sections [aria-current=page] { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Course emails: the one-time question and the status line on My courses */
+.course-email-choice { border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin: 16px 0; max-width: 720px; }
+.course-email-choice h2 { margin: 0 0 8px; font-size: 18px; }
+.course-email-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.course-email-status { margin: 12px 0; }

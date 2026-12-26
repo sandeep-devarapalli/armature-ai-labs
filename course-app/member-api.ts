@@ -29,6 +29,8 @@ export interface Syllabus {
   labRequirements: { id: string; moduleId: string | null; title: string; brief: string; completionCriteria: string; mandatory: boolean; location: string | null }[];
 }
 // contentUpdatedAt: the lesson changed in a newer course version after the learner read it; cleared when they read it again.
+// Course emails: the learner's recorded choice and the exact wording they are asked with (served by the database).
+export interface CourseEmailPreference { decided: boolean; optedIn: boolean; decidedAt: string | null; wordingVersion: string; wording: string }
 export interface Progress { lessonId: string; lastBlock: number; readAt: string | null; updatedAt: string; contentUpdatedAt?: string | null }
 export interface FinalQuizStatus {
   available: boolean; eligible?: boolean; questionCount?: number; passPercent?: number; timeLimitMinutes?: number; retakeHours?: number;
@@ -95,6 +97,8 @@ export function courseApi(client: SupabaseClient) {
   }
   return {
     ...learnerDashboardCalls(rpc),
+    emailPreference: (signal?: AbortSignal) => rpc<CourseEmailPreference>('get_my_course_email_preference', {}, signal),
+    setEmailPreference: (optIn: boolean, wordingVersion: string) => rpc<CourseEmailPreference>('set_my_course_email_preference', { p_opt_in: optIn, p_wording_version: wordingVersion }),
     publicCatalog: (signal?: AbortSignal) => rpc<CatalogueCourse[]>('get_public_course_catalog', {}, signal),
     catalog: (signal?: AbortSignal) => rpc<MemberCourse[]>('get_my_course_catalog', {}, signal),
     membership: (signal?: AbortSignal) => rpc<CourseMembership>('get_course_membership', {}, signal),

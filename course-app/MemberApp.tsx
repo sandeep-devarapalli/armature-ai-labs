@@ -11,6 +11,7 @@ import { FinalQuiz } from './FinalQuiz';
 import { LabOverview, LabReviews } from './LabReviews';
 import type { Block } from './types';
 import { courseLocationUrl, readCourseLocation, type CourseLocation } from './course-location';
+import { CourseEmailChoice, CourseUnsubscribe, readUnsubscribeToken } from './CourseEmails';
 
 type Theme = 'light' | 'dark' | 'sepia';
 const defaultClient = createCourseClient();
@@ -33,6 +34,7 @@ function AuthenticatedCourses({ client }: { client: SupabaseClient }) {
   const level = courseLevelsEnabled(currentMembership) ? currentMembership?.membership_level : null;
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const destination = readCourseLocation();
+  const unsubscribeToken = readUnsubscribeToken();
   const signInRequested = Boolean(window.location.pathname === '/admin/courses' || destination.version || destination.myCourses || destination.labReviews || new URLSearchParams(window.location.search).get('view') === 'signin' || error);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => { if (accountMenu.current && event.target instanceof Node && !accountMenu.current.contains(event.target)) accountMenu.current.open = false; };
@@ -60,7 +62,7 @@ function AuthenticatedCourses({ client }: { client: SupabaseClient }) {
       {session ? <details ref={accountMenu} className="course-account" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}><summary aria-label="Account menu"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></svg><span>Account</span><span aria-hidden="true">⌄</span></summary><div className="course-account-panel">{level ? <p>{level.charAt(0).toUpperCase() + level.slice(1)} member</p> : null}{courseLevelsEnabled(currentMembership) && currentMembership?.role && currentMembership.role !== 'member' ? <p>{({ membership_reviewer: 'Staff', admin: 'Admin', super_admin: 'Super admin' })[currentMembership.role]}</p> : null}<a href="https://armatureailabs.com/onboarding">My membership</a><button onClick={() => void signOut()}>Sign out</button></div></details> : <a className="course-header-sign-in" href="/?view=signin">Sign in</a>}</div>
     </header>
     {error || signOutError ? <p className="error" role="alert">{error || signOutError}</p> : null}
-    {!ready ? <main className="wrap" id="main-content"><p role="status">Restoring your session…</p></main> : session ? <CourseWorkspace key={session.user.id} client={client} session={session}><MemberLearning client={client} session={session} onMembership={receiveMembership} /></CourseWorkspace> : signInRequested ? <CourseSignIn client={client} /> : <PublicCatalogue client={client} />}
+    {unsubscribeToken ? <CourseUnsubscribe client={client} token={unsubscribeToken} /> : !ready ? <main className="wrap" id="main-content"><p role="status">Restoring your session…</p></main> : session ? <CourseWorkspace key={session.user.id} client={client} session={session}><MemberLearning client={client} session={session} onMembership={receiveMembership} /></CourseWorkspace> : signInRequested ? <CourseSignIn client={client} /> : <PublicCatalogue client={client} />}
     <footer className="site-footer"><span>Armature AI Labs</span><span>HSR Layout, Bengaluru</span><span>Reading progress is separate from lab and assessment results.</span></footer>
   </>;
 }
@@ -209,6 +211,7 @@ function MemberLearning({ client, session, onMembership }: { client: SupabaseCli
   return <>
     <nav className="member-nav wrap" aria-label="Course navigation"><button onClick={() => { changeLocation({ version: null, lessonId: null, myCourses: false }); }}>Courses</button><button onClick={() => { changeLocation({ version: null, lessonId: null, myCourses: true }); }}>My courses</button>{labViewer ? <button onClick={() => { changeLocation({ version: null, lessonId: null, myCourses: false, labReviews: true }); }}>Lab reviews</button> : null}<button onClick={revalidate}>Refresh access</button><span className="meta">{session.user.email}</span></nav>
     {error ? <div className="error" role="alert">{error}</div> : null}
+    {!version && !location.labReviews && courses.some(item => item.enrolled) ? <div className="wrap"><CourseEmailChoice api={api} compact={myCourses} /></div> : null}
     {loading ? <main className="wrap" id="main-content"><p role="status">Checking course access…</p></main> : location.labReviews && !version && labViewer ? <main id="main-content"><LabReviews api={api} /></main> : !version && !myCourses ? <CourseCatalogue courses={courses} onOpenCourse={openCourse} headingRef={heading} accessNotice={catalog && !basic ? <p className="notice">Browse syllabuses and selected samples. <a href="https://armatureailabs.com/join/">{levelsEnabled ? 'Confirm your email' : 'Complete free identity verification'}</a> to enroll.</p> : null} /> : !version ? <main className="catalog wrap" id="main-content">
       <div className="catalog-intro"><h1 ref={heading} tabIndex={-1}>{myCourses ? 'My courses' : 'Build your foundations.'}</h1><p>{myCourses ? 'Resume your learning and see your saved reading progress.' : 'Explore computing, mathematics, embedded systems and robotics.'}</p></div>
       {catalog && !basic ? <p className="notice">Browse syllabuses and selected samples. <a href="https://armatureailabs.com/join/">{levelsEnabled ? 'Confirm your email' : 'Complete free identity verification'}</a> to enroll.</p> : null}
