@@ -37,6 +37,9 @@ export function courseHostingAssets(backend) {
   ! Content-Security-Policy
   Content-Security-Policy: ${graderCsp}
 `,
+    // The app is one page, and 404.html turns off the hosting's fallback to it, so each app path needs its own rule.
+    // The target is / and not /index.html, which the hosting would redirect to /.
+    '_redirects': '/admin/courses / 200\n/admin/courses/ /admin/courses 301\n',
     'robots.txt': 'User-agent: *\nDisallow: /\n',
     '404.html': '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Page not found · Armature AI Labs</title><main><h1>Page not found</h1><p><a href="/">Return to Armature courses</a></p></main></html>\n',
   };
