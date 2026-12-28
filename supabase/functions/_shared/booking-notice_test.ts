@@ -8,7 +8,7 @@ Deno.test("Guest Pass confirms standard lab hours without a reserved seat", () =
   assertMatch(confirmation.text, /door access system records entry and exit/);
   assertMatch(confirmation.text, /9:00 am–10:00 pm IST/i);
   assertMatch(confirmation.text, /1490, 11th Cross, 20th Main Rd, 1st Sector, HSR Layout, Bengaluru, Karnataka 560102/);
-  assertMatch(confirmation.events[0].description, /www\.google\.com\/maps\/dir/);
+  assertMatch(confirmation.events[0].description, /https:\/\/maps\.app\.goo\.gl\/XeNziZfx3V8S8jza7/);
   assertEquals(confirmation.events[0].startsAt, "2026-11-23T09:00:00+05:30");
   assertEquals(bookingNotice({ ...input, stage: "received" }).events, []);
   assertThrows(() => guestPassSession("2026-02-31"));
@@ -49,9 +49,9 @@ Deno.test("Event confirmations show reserved lab hours, directions and a calenda
   });
   assertMatch(notice.subject, /Event Booking · Confirmed/);
   assertMatch(notice.text, /10:00 am–1:00 pm IST/i);
-  assertMatch(notice.text, /www\.google\.com\/maps\/dir/);
+  assertMatch(notice.text, /https:\/\/maps\.app\.goo\.gl\/XeNziZfx3V8S8jza7/);
   assertMatch(notice.text, /bookings\/\?item=event#steps/);
-  assertMatch(notice.events[0].description, /www\.google\.com\/maps\/dir/);
+  assertMatch(notice.events[0].description, /https:\/\/maps\.app\.goo\.gl\/XeNziZfx3V8S8jza7/);
   assertMatch(bookingCalendarInvite(notice.events[0], {
     bookingId: "event-001", organizer: "bookings@armatureailabs.com", attendee: "visit@example.test",
     sentAt: "2026-11-22T00:00:00Z", method: "REQUEST", sequence: 0,
