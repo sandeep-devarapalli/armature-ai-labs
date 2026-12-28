@@ -120,7 +120,7 @@ describe("auth callback failures", () => {
     "#error_description=Expired+link"
   ])("does not use an existing session after callback failure %s", async (suffix) => {
     renderCallback("/join", suffix);
-    expect(await screen.findByText("Sign-in was not completed. Please return to sign in and try again.")).toBeInTheDocument();
+    expect(await screen.findByText(/Sign-in was not completed. Request a new link/)).toBeInTheDocument();
     expect(mockGetSession).not.toHaveBeenCalled();
     expect(screen.queryByText("Join destination")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Return to sign in" })).toHaveAttribute("href", "/auth");
@@ -129,7 +129,7 @@ describe("auth callback failures", () => {
   it("offers recovery when no session is returned", async () => {
     mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
     renderCallback("/join");
-    expect(await screen.findByText("No active session was returned.")).toBeInTheDocument();
+    expect(await screen.findByText(/Sign-in could not be completed in this browser/)).toBeInTheDocument();
   });
 
   it("handles a rejected session request", async () => {
@@ -198,7 +198,7 @@ describe("editorial membership sign-up", () => {
     render(<MemoryRouter><AuthPage redirectTo="/onboarding" /></MemoryRouter>);
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "member@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a secure link" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Check your inbox for your secure sign-in link.");
+    expect(await screen.findByRole("status")).toHaveTextContent(/Check your inbox for the secure sign-in link.*Open in Safari or Open in Chrome/);
     expect(mockRequestOtp).toHaveBeenCalledExactlyOnceWith("member@example.com", "/onboarding");
     expect(screen.getByRole("button", { name: "Email me a secure link" })).toBeEnabled();
   });

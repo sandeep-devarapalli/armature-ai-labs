@@ -5,6 +5,8 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
   const app = { user_id: user.id, full_name: "Synthetic Member", email: user.email, phone: "9999999999", linkedin_url: "https://linkedin.com/in/synthetic", date_of_birth: "1990-01-01", status: "pending", revision: 1, submitted_revision: null as number | null, submitted_at: null as string | null };
   const docs: { id: string; kind: string; uploaded_at: string | null; expires_at: string; deleted_at: null }[] = [];
   let reservations = 0, uploads = 0, submits = 0, idConsents = 0;
+  let allowFirstUpload!: () => void;
+  const holdFirstUpload = new Promise<void>(resolve => { allowFirstUpload = resolve; });
   await page.addInitScript(({ user, key, theme }) => { localStorage.setItem(key, JSON.stringify({ access_token: "synthetic-token", refresh_token: "synthetic-refresh", expires_at: Math.floor(Date.now()/1000)+36000, token_type: "bearer", user })); localStorage.setItem("armature-theme", theme); }, { user, key: authStorageKey, theme });
   page.on("pageerror", error => { throw error; });
   await page.route(`${backendOrigin}/**`, async route => {
@@ -12,7 +14,12 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
     let data: unknown = [];
     if (name === "onboarding-document") {
       uploads++;
-      if (uploads === 1) { await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Synthetic scan interruption. Retry this upload." }) }); return; }
+      expect(route.request().headers()["content-type"]).toBe("image/png");
+      if (uploads === 1) {
+        await holdFirstUpload;
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Synthetic scan interruption. Retry this upload." }) });
+        return;
+      }
       docs.find(doc => doc.id === url.searchParams.get("id"))!.uploaded_at = new Date().toISOString(); data = { uploaded: true };
     } else if (name === "get_basic_account_summary") data = { user_id: user.id, name: app.full_name, email: user.email, status: app.submitted_at ? "pending" : "incomplete", role: "member", revision: 1 };
     else if (name === "basic_onboarding_applications") data = [app];
@@ -28,9 +35,22 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
   await expect(page.getByRole("heading", { name: "Complete your membership.", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Registration steps" }).getByRole("button", { name: /Private documents/ }).click();
   const photo = page.getByLabel("photo image", { exact: true });
-  const image = { name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from("synthetic image fixture") };
-  await photo.setInputFiles(image); expect(uploads).toBe(0);
-  await page.getByRole("button", { name: "Submit photo", exact: true }).click();
+  const image = {
+    name: "synthetic.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=", "base64"),
+  };
+  await photo.setInputFiles({ ...image, mimeType: "application/octet-stream" }); expect(uploads).toBe(0);
+  const submitPhoto = page.getByRole("button", { name: "Submit photo", exact: true });
+  await submitPhoto.click();
+  await expect.poll(() => uploads).toBe(1);
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Uploading and scanning photo", { exact: false })).toBeVisible();
+    await expect(submitPhoto).toBeDisabled();
+  } finally {
+    allowFirstUpload();
+  }
   await expect(page.locator("#upload-error-photo")).toBeFocused();
   await expect(page.getByText("Photo Uploaded", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Submit photo", exact: true }).click();

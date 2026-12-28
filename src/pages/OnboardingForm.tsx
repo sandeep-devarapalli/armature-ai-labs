@@ -45,6 +45,7 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   const [received, setReceived] = useState(false);
   const confirmation = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
+  const running = useRef<symbol | null>(null);
   const operationBusy = busy || avatarBusy || updateBusy || phoneBusy;
   useEffect(() => { onBusyChange?.(operationBusy); }, [operationBusy, onBusyChange]);
   useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
@@ -59,7 +60,7 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const minor = application ? getAgeOnDate(application.date_of_birth, today) < 18 : false;
   const clearImage = () => { if (imageRef.current) URL.revokeObjectURL(imageRef.current); imageRef.current = ""; setImageUrl(""); };
-  const clearSensitive = () => { generation.current++; setStep(0); setManaging(false); setUpdateBusy(false); setPhoneBusy(false); setPendingUpdate(false); setUpdateEvidence(false); setReceived(false); setFiles({}); setUploadErrors({}); setUploading(null); clearImage(); setError(""); setNotice(""); setApplications([]); setDocuments([]); setReviews([]); setStaff(false); setRole("member"); setOwnerAvailable(false); setSelected(""); };
+  const clearSensitive = () => { generation.current++; running.current = null; setBusy(false); setStep(0); setManaging(false); setUpdateBusy(false); setPhoneBusy(false); setPendingUpdate(false); setUpdateEvidence(false); setReceived(false); setFiles({}); setUploadErrors({}); setUploading(null); clearImage(); setError(""); setNotice(""); setApplications([]); setDocuments([]); setReviews([]); setStaff(false); setRole("member"); setOwnerAvailable(false); setSelected(""); };
   const adoptSession = (auth: Session | null) => {
     if (identity.current !== (auth?.user.id ?? null)) { clearSensitive(); identity.current = auth?.user.id ?? null; }
     setSession(auth);
@@ -93,9 +94,20 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
     setApplications(apps.data); setSelected(target); setDocuments(docs.data); setReviews(history.data as unknown as (LocalReview & { reviewer_id?: string; reviewer_role?: string })[]);
   }
   async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    const operation = Symbol();
+    running.current = operation;
     setBusy(true); setError(""); setNotice("");
-    try { await action(); } catch (failure) { setError(failure instanceof Error ? failure.message : (failure as { message?: string }).message || "Request failed. Please try again."); }
-    finally { setBusy(false); }
+    try {
+      await action();
+    } catch (failure) {
+      if (running.current === operation) setError(failure instanceof Error ? failure.message : (failure as { message?: string }).message || "Request failed. Please try again.");
+    } finally {
+      if (running.current === operation) {
+        running.current = null;
+        setBusy(false);
+      }
+    }
   }
   async function refreshApplicationUpdate() {
     await refresh();
@@ -122,7 +134,10 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   }, [client, initialUserId]);
   useEffect(() => {
     if (!session) return;
-    const reload = () => { clearImage(); void run(() => refresh()); };
+    const reload = () => {
+      clearImage();
+      if (!running.current) void refresh().catch(() => {});
+    };
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   }, [session, selected]);
@@ -162,12 +177,23 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
     });
   }
   async function upload(kind: "photo" | "government_id", event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const fields = new FormData(event.currentTarget); const file = fields.get("file") as File;
+    event.preventDefault(); const fields = new FormData(event.currentTarget); let file = fields.get("file") as File;
     const uploadUserId = session?.user.id;
     setUploadErrors(current => ({ ...current, [kind]: "" }));
     await run(async () => {
       try {
-      if (!file?.size || file.size > 5 * 1024 * 1024 || !["image/png", "image/jpeg"].includes(file.type)) throw new Error("Choose a PNG or JPEG image up to 5 MiB.");
+      if (!file?.size || file.size > 5 * 1024 * 1024) throw new Error("Choose a PNG or JPEG image up to 5 MiB.");
+      if (!file.type || file.type === "application/octet-stream") {
+        const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+        const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+        const png = pngSignature.every((byte, index) => signature[index] === byte);
+        const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
+        if (png || jpeg) file = new File([file], file.name, { type: png ? "image/png" : "image/jpeg" });
+      }
+      if (identity.current !== uploadUserId) return;
+      if (!["image/png", "image/jpeg"].includes(file.type)) {
+        throw new Error("Choose a PNG or JPEG image. If your phone saved an HEIC photo, export a JPEG copy and try again.");
+      }
       let document = documents.find((item) => item.kind === kind && documentAvailable(item));
       if (!document) {
         const reserved = await client!.rpc("reserve_onboarding_document", { p_kind: kind, p_id_type: kind === "government_id" ? fields.get("id_type") : null });
@@ -189,7 +215,8 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
         if (!response.ok) throw new Error("Upload could not be confirmed. Please try again.");
         if (identity.current !== userId) return;
         await refresh();
-        if (!local && identity.current === userId) trackRegistrationMilestone(kind === "photo" ? "photo_uploaded" : "government_id_uploaded");
+        if (identity.current !== userId) return;
+        if (!local) trackRegistrationMilestone(kind === "photo" ? "photo_uploaded" : "government_id_uploaded");
         setNotice(application?.status === "approved" ? "Upload checked. Staff can review this evidence with your proposed changes. Your existing approval is unchanged." : "Upload checked. Confirm its uploaded status below before submitting your application.");
       } finally { if (identity.current === userId) setUploading(null); }
       } catch (failure) {

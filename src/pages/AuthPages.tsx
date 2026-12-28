@@ -37,7 +37,7 @@ export function AuthPage({ redirectTo }: { redirectTo?: string } = {}) {
     try {
       await requestOtp(email, from);
       if (mode === "demo") navigate(from);
-      else setNotice("Check your inbox for your secure sign-in link. You can close this page after opening the link.");
+      else setNotice("Check your inbox for the secure sign-in link. Open it in the browser where you want to continue. If your mail app opens a preview, use its Open in Safari or Open in Chrome option.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Sign-in failed.");
     } finally {
@@ -68,7 +68,6 @@ export function AuthPage({ redirectTo }: { redirectTo?: string } = {}) {
         <p className="signup-lede">A community for people building in robotics and physical AI.</p>
         <div className="signup-next">
           <p>One free account.</p>
-          <p>Complete your profile and identity review to become a verified member.</p>
         </div>
       </section>
       <section className="signup-panel" aria-labelledby="signup-form-title">
@@ -103,6 +102,7 @@ export function AuthPage({ redirectTo }: { redirectTo?: string } = {}) {
             </button>
             <p className="signup-password-note">No password needed.</p>
           </form>
+          <p className="signup-password-note">To become a verified member, complete your profile, verify your phone and submit your identity documents for review.</p>
           <p className="signup-existing"><Link to="/auth" state={{ from }}>Already registered? Sign in</Link></p>
           {mode === "demo" && (
             <button className="text-link signup-demo-login" type="button" onClick={() => { signInDemo(); navigate(from); }}>
@@ -120,6 +120,7 @@ export function AuthCallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [message, setMessage] = useState("Finishing secure sign-in…");
+  const recovery = googleAuthEnabled ? "Request a new link or try Google sign-in." : "Request a new link and open it in the browser where you want to continue.";
   const returnTo = onboardingAuthReturnPath(new URLSearchParams(location.search).get("next"), basicOnboardingAvailable && !memberPlatformAvailable);
   useEffect(() => {
     const parameters = [
@@ -127,7 +128,7 @@ export function AuthCallbackPage() {
       new URLSearchParams(location.hash.slice(1))
     ];
     if (parameters.some((params) => ["error", "error_code", "error_description"].some((key) => params.has(key)))) {
-      setMessage("Sign-in was not completed. Please return to sign in and try again.");
+      setMessage(`Sign-in was not completed. ${recovery}`);
       return;
     }
     if (!supabase) {
@@ -138,7 +139,7 @@ export function AuthCallbackPage() {
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error || !data.session) {
-        setMessage(error?.message ?? "No active session was returned.");
+        setMessage(`Sign-in could not be completed in this browser. ${recovery}`);
         return;
       }
       navigate(returnTo, { replace: true });
@@ -146,12 +147,12 @@ export function AuthCallbackPage() {
       if (active) setMessage("We could not finish sign-in. Please return to sign in and try again.");
     });
     return () => { active = false; };
-  }, [location.search, location.hash, navigate, returnTo]);
+  }, [location.search, location.hash, navigate, recovery, returnTo]);
   return (
     <PageHeader
       meta="Auth callback"
       title={message}
-      description="This route only exchanges the provider response. It never stores provider secrets in the browser."
+      description="After sign-in, continue in this browser to finish setting up your membership."
       actions={<Link className="button button-quiet" to="/auth" state={{ from: returnTo }}>Return to sign in</Link>}
     />
   );
