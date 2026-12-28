@@ -36,3 +36,7 @@
 
 .onboarding-local .ol-optional-avatar label:has(input[type=checkbox]) { display:flex; align-items:flex-start; gap:.65rem; }
 .onboarding-local .ol-optional-avatar input[type=checkbox] { width:auto; flex:0 0 auto; margin:.25rem 0 0; padding:0; }
+
+.ol-pdf-preview { display: grid; gap: .75rem; }
+.ol-pdf-preview p { margin: 0; }
+.ol-pdf-preview img { display: block; max-width: 100%; max-height: 60vh; width: auto; object-fit: contain; }

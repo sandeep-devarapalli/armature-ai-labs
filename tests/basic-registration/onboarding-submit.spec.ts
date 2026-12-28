@@ -1,6 +1,31 @@
 import { expect, test } from "@playwright/test";
 import { backendOrigin, authStorageKey } from "./backend-fixture";
-for (const theme of ["light", "dark"]) test(`documents and final submission in ${theme}`, async ({ page }, info) => {
+
+function twoPagePdf(color = "0.2 0.3 0.4") {
+  const drawing = `${color} rg 20 20 160 90 re f`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 130] /Resources <<>> /Contents 5 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 130] /Resources <<>> /Contents 5 0 R >>",
+    `<< /Length ${drawing.length} >>\nstream\n${drawing}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset.toString().padStart(10, "0") + " 00000 n \n";
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf);
+}
+const cases = [
+  { theme: "light", idType: "aadhaar", usePdf: true },
+  { theme: "dark", idType: "passport", usePdf: true },
+  { theme: "dark", idType: "passport", usePdf: false },
+];
+for (const { theme, idType, usePdf } of cases) test(`${idType} ${usePdf ? "PDF" : "PNG"} and final submission in ${theme}`, async ({ page }, info) => {
   const user = { id: "10000000-0000-4000-8000-000000000005", aud: "authenticated", role: "authenticated", email: "synthetic@example.test", email_confirmed_at: "2026-09-01T00:00:00Z", app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-09-01T00:00:00Z" };
   const app = { user_id: user.id, full_name: "Synthetic Member", email: user.email, phone: "9999999999", linkedin_url: "https://linkedin.com/in/synthetic", date_of_birth: "1990-01-01", status: "pending", revision: 1, submitted_revision: null as number | null, submitted_at: null as string | null };
   const docs: { id: string; kind: string; uploaded_at: string | null; expires_at: string; deleted_at: null }[] = [];
@@ -14,7 +39,7 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
     let data: unknown = [];
     if (name === "onboarding-document") {
       uploads++;
-      expect(route.request().headers()["content-type"]).toBe("image/png");
+      expect(route.request().headers()["content-type"]).toBe(url.searchParams.get("id") === "photo" || !usePdf ? "image/png" : "image/jpeg");
       if (uploads === 1) {
         await holdFirstUpload;
         await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Synthetic scan interruption. Retry this upload." }) });
@@ -25,7 +50,7 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
     else if (name === "basic_onboarding_applications") data = [app];
     else if (name === "onboarding_documents") data = docs;
     else if (name === "user") data = user;
-    else if (name === "reserve_onboarding_document") { reservations++; const kind = body!().p_kind; const doc = { id: kind, kind, uploaded_at: null, expires_at: "2035-01-01T00:00:00Z", deleted_at: null }; docs.push(doc); data = doc; }
+    else if (name === "reserve_onboarding_document") { reservations++; const { p_kind: kind, p_id_type: type } = body!(); expect(type).toBe(kind === "photo" ? null : idType); const doc = { id: kind, kind, uploaded_at: null, expires_at: "2035-01-01T00:00:00Z", deleted_at: null }; docs.push(doc); data = doc; }
     else if (name === "accept_government_id_retention") { expect(body!().p_notice_version).toBe("2026-10-14-equipment-id-v1"); idConsents++; data = null; }
     else if (name === "submit_basic_application_for_review") { submits++; expect(body!().p_expected_revision).toBe(1); app.submitted_revision = 1; app.submitted_at = new Date().toISOString(); data = app; }
     else if (name === "member-avatar") { await route.fulfill({ status: 404, contentType: "application/json", body: '{"error":"No avatar"}' }); return; }
@@ -55,7 +80,40 @@ for (const theme of ["light", "dark"]) test(`documents and final submission in $
   await expect(page.getByText("Photo Uploaded", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Submit photo", exact: true }).click();
   await expect(page.getByText("Photo Uploaded", { exact: true })).toBeVisible(); expect(reservations).toBe(1);
-  await page.getByLabel("government ID image", { exact: true }).setInputFiles(image);
+  const idFile = page.getByLabel("government ID image", { exact: true });
+  await expect(idFile).not.toHaveAttribute("accept", /pdf/);
+  await page.getByRole("combobox", { name: "ID type" }).selectOption(idType);
+  await expect(idFile).toHaveAttribute("accept", /application\/pdf/);
+  if (usePdf) {
+    const selectPdf = (content: Buffer) => idFile.evaluate((input: HTMLInputElement, bytes) => {
+      const file = new File([Uint8Array.from(bytes)], "synthetic-id.pdf", { type: "application/pdf", lastModified: 1000 });
+      const selection = new DataTransfer();
+      selection.items.add(file);
+      input.files = selection.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, [...content]);
+    await selectPdf(twoPagePdf());
+    await expect(page.getByRole("button", { name: "Submit government ID" })).toBeDisabled();
+    await page.getByLabel("PDF page number").fill("3");
+    await page.getByRole("button", { name: "Preview PDF page" }).click();
+    await expect(page.getByRole("alert")).toContainText("Choose a page from 1 to 2.");
+    expect(reservations).toBe(1);
+    await page.getByLabel("PDF page number").fill("2");
+    await page.getByRole("button", { name: "Preview PDF page" }).click();
+    await expect(page.getByRole("img", { name: "Selected government ID page preview" })).toBeVisible();
+    await expect(page.getByText(/Previewing page 2 of 2/)).toBeVisible();
+    if (idType === "aadhaar") {
+      await selectPdf(twoPagePdf("0.4 0.3 0.2"));
+      await expect(page.getByRole("img", { name: "Selected government ID page preview" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Submit government ID" })).toBeDisabled();
+      await page.getByRole("button", { name: "Preview PDF page" }).click();
+      await expect(page.getByText(/Previewing page 1 of 2/)).toBeVisible();
+    }
+    await page.getByRole("checkbox", { name: /I checked that the preview shows a readable ID/ }).check();
+    expect(reservations).toBe(1);
+  } else {
+    await idFile.setInputFiles(image);
+  }
   const beforeIdUpload = uploads;
   await page.getByRole("button", { name: "Submit government ID", exact: true }).click();
   expect(uploads).toBe(beforeIdUpload); expect(idConsents).toBe(0);
