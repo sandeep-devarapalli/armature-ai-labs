@@ -1,3 +1,4 @@
+const maxOnboardingPdfBytes = 15_000_000;
 export const maxOnboardingFileBytes = 5 * 1024 * 1024;
 
 export function isOnboardingPdf(file: File) {
@@ -5,7 +6,7 @@ export function isOnboardingPdf(file: File) {
 }
 
 export async function renderOnboardingPdfPage(file: File, pageNumber: number, password: string, signal: AbortSignal) {
-  if (!file.size || file.size > maxOnboardingFileBytes) throw new Error("Choose a PDF up to 5 MiB.");
+  if (!file.size || file.size > maxOnboardingPdfBytes) throw new Error("Choose a PDF up to 15 MB.");
   if (!Number.isInteger(pageNumber) || pageNumber < 1) throw new Error("Enter a valid PDF page number.");
   if (await file.slice(0, 5).text() !== "%PDF-") throw new Error("This file is not a readable PDF.");
   const [renderer, worker, data] = await Promise.all([

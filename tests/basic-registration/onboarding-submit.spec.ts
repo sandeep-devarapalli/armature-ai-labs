@@ -85,14 +85,24 @@ for (const { theme, idType, usePdf } of cases) test(`${idType} ${usePdf ? "PDF" 
   await page.getByRole("combobox", { name: "ID type" }).selectOption(idType);
   await expect(idFile).toHaveAttribute("accept", /application\/pdf/);
   if (usePdf) {
-    const selectPdf = (content: Buffer) => idFile.evaluate((input: HTMLInputElement, bytes) => {
-      const file = new File([Uint8Array.from(bytes)], "synthetic-id.pdf", { type: "application/pdf", lastModified: 1000 });
+    const selectPdf = (content: Buffer, size = content.length) => idFile.evaluate((input: HTMLInputElement, { bytes, size, trailer }) => {
+      const pdf = Uint8Array.from(bytes);
+      const padding = new Uint8Array(size - pdf.length).fill(32);
+      const file = new File([pdf.subarray(0, trailer), padding, pdf.subarray(trailer)], "synthetic-id.pdf", { type: "application/pdf", lastModified: 1000 });
       const selection = new DataTransfer();
       selection.items.add(file);
       input.files = selection.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
-    }, [...content]);
-    await selectPdf(twoPagePdf());
+    }, { bytes: [...content], size, trailer: content.lastIndexOf("startxref") });
+    await expect(page.getByText("PDF up to 15 MB. JPG or PNG up to 5 MiB.", { exact: true })).toBeVisible();
+    if (idType === "aadhaar") {
+      await selectPdf(twoPagePdf(), 15_000_001);
+      await page.getByRole("button", { name: "Preview PDF page" }).click();
+      await expect(page.getByRole("alert")).toHaveText("Choose a PDF up to 15 MB.");
+      expect(reservations).toBe(1);
+    }
+    const limit = idType === "aadhaar" ? 15_000_000 : undefined;
+    await selectPdf(twoPagePdf(), limit);
     await expect(page.getByRole("button", { name: "Submit government ID" })).toBeDisabled();
     await page.getByLabel("PDF page number").fill("3");
     await page.getByRole("button", { name: "Preview PDF page" }).click();
@@ -103,7 +113,7 @@ for (const { theme, idType, usePdf } of cases) test(`${idType} ${usePdf ? "PDF" 
     await expect(page.getByRole("img", { name: "Selected government ID page preview" })).toBeVisible();
     await expect(page.getByText(/Previewing page 2 of 2/)).toBeVisible();
     if (idType === "aadhaar") {
-      await selectPdf(twoPagePdf("0.4 0.3 0.2"));
+      await selectPdf(twoPagePdf("0.4 0.3 0.2"), limit);
       await expect(page.getByRole("img", { name: "Selected government ID page preview" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Submit government ID" })).toBeDisabled();
       await page.getByRole("button", { name: "Preview PDF page" }).click();
