@@ -2,7 +2,7 @@ import { legalEntity } from "../../../src/data/legalEntity.ts";
 
 const labName = "Armature AI Labs";
 const address = legalEntity.labAddress.formatted;
-export const bookingDirections = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(address);
+export const bookingDirections = "https://maps.app.goo.gl/XeNziZfx3V8S8jza7";
 export const bookingTimeZone = "Asia/Kolkata";
 export const bookingReviewInbox = "hello@armatureailabs.com";
 
