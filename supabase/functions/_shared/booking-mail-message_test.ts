@@ -37,6 +37,7 @@ Deno.test("pending visit acknowledgment has no invite and rejects injected heade
   const notice = { kind: "guest", stage: "received", reference: "TEST", guestDate: "2026-12-01" } as const;
   const mail = decode(bookingMailMessage(notice, delivery));
   assert.equal(mail.includes("text/calendar"), false);
+  assert.match(plainBody(mail), /Google Maps directions: https:\/\/maps\.app\.goo\.gl\/XeNziZfx3V8S8jza7/);
   const cancelled = decode(bookingMailMessage({ ...notice, stage: "cancelled" }, delivery));
   const part = cancelled.split("--armature-booking-" + delivery.id)[1];
   assert(!atob(part.trim().split("\r\n\r\n")[1].replaceAll("\r\n", "")).includes("Add to Google Calendar"));
@@ -70,7 +71,7 @@ Deno.test("Day Pass receipt escapes member names and preserves Maps and calendar
   assert.match(html, /Aditi &lt;Rao&gt;/);
   assert.match(html, /AB12CD34/);
   assert.match(html, /S1 · Ground floor/);
-  assert.match(html, /google\.com\/maps/);
+  assert.match(html, /https:\/\/maps\.app\.goo\.gl\/XeNziZfx3V8S8jza7/);
   assert.match(html, /20261123T033000Z%2F20261123T113000Z/);
   const boundaries = [...mail.matchAll(/boundary="([^"]+)"/g)].map(match => match[1]);
   assert.equal(boundaries.length, 2);
