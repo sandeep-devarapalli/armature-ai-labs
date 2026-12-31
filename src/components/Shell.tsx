@@ -111,6 +111,7 @@ export function Shell({ children }: PropsWithChildren) {
     : primaryLinks;
   const { currentMember, isAdmin, isStaff, mode, online, notice, clearNotice, signOut } = useApp();
   const { pathname } = useLocation();
+  const isOnboarding = pathname.replace(/\/$/, "") === "/onboarding";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const moreMenu = useRef<HTMLDetailsElement>(null);
   const resourcesMenu = useRef<HTMLDetailsElement>(null);
@@ -277,8 +278,9 @@ export function Shell({ children }: PropsWithChildren) {
         </div>
       )}
 
-      <AnalyticsConsent />
+      {!isOnboarding && <AnalyticsConsent />}
       <main id="main">{children ?? <Outlet />}</main>
+      {isOnboarding && <AnalyticsConsent />}
       <footer>
         <div className="wrap footer-grid">
           <div>
