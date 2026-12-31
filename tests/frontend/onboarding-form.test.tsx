@@ -136,7 +136,6 @@ it("keeps upload failures visible without marking an image uploaded", async () =
   const photo = await screen.findByLabelText("photo image");
   const file = new File(["synthetic"], "photo.png", { type: "image/png" });
   fireEvent.change(photo, { target: { files: [file] } });
-  vi.spyOn(FormData.prototype, "get").mockImplementation(key => key === "file" ? file : null);
   fireEvent.submit(photo.closest("form")!);
   expect((await screen.findAllByRole("alert")).every(alert => alert.textContent?.includes("Security scan unavailable. Please retry."))).toBe(true);
   expect(screen.queryByText("Photo Uploaded")).not.toBeInTheDocument();
@@ -151,7 +150,6 @@ it("reuses a reserved document after a failed upload instead of reserving twice"
   await goToStep("Private documents");
   const photo = await screen.findByLabelText("photo image"), file = new File(["synthetic"], "photo.png", { type: "image/png" });
   fireEvent.change(photo, { target: { files: [file] } });
-  vi.spyOn(FormData.prototype, "get").mockImplementation(key => key === "file" ? file : null);
   fireEvent.submit(photo.closest("form")!);
   await screen.findAllByText("Upload interrupted");
   fireEvent.submit(photo.closest("form")!);
@@ -166,9 +164,9 @@ it("requires explicit ID retention consent before sending document bytes", async
   render(<MemoryRouter><OnboardingForm client={fixture.client} requestDocument={requestDocument} /></MemoryRouter>);
   await goToStep("Private documents");
   const input = await screen.findByLabelText("government ID image");
-  expect(screen.getByText("For Aadhaar, mask the first eight digits before upload. PAN or passport are alternatives.")).toBeVisible();
+  expect(screen.getByText("For Aadhaar, permanently mask the first eight digits before choosing the file. PAN or passport are alternatives.")).toBeVisible();
   const file = new File(["synthetic"], "id.png", { type: "image/png" });
-  vi.spyOn(FormData.prototype, "get").mockImplementation(key => key === "file" ? file : null);
+  fireEvent.change(input, { target: { files: [file] } });
   fireEvent.submit(input.closest("form")!);
   await screen.findAllByText("Accept the government ID retention notice before uploading.");
   expect(requestDocument).not.toHaveBeenCalled();
@@ -180,7 +178,8 @@ it("records ID retention consent before uploading to the security scanner", asyn
   await goToStep("Private documents");
   const input = await screen.findByLabelText("government ID image");
   const file = new File(["synthetic"], "id.png", { type: "image/png" });
-  vi.spyOn(FormData.prototype, "get").mockImplementation(key => key === "file" ? file : key === "id_retention" ? "accepted" : null);
+  fireEvent.change(input, { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /I agree to retain my government ID privately/ }));
   fireEvent.submit(input.closest("form")!);
   await screen.findByText("Upload checked. Confirm its uploaded status below before submitting your application.");
   expect(fixture.rpc).toHaveBeenCalledWith("accept_government_id_retention", { p_document_id: "government_id", p_notice_version: "2026-10-14-equipment-id-v1" });

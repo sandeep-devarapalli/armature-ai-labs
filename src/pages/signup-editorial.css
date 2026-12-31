@@ -92,14 +92,15 @@
 
 @media (max-width: 760px) {
   .signup-editorial { grid-template-columns: 1fr; min-height: 0; }
-  .signup-editorial .signup-introduction { padding: 36px 24px; }
-  .signup-editorial .signup-introduction h1 { margin: 20px 0 24px; font-size: clamp(42px, 10.5vw, 72px); }
-  .signup-editorial .signup-lede { font-size: 16px; }
-  .signup-next { margin-top: 28px; padding-top: 20px; font-size: 14px; }
-  .signup-next p:last-child { margin-bottom: 0; }
-  .signup-editorial .signup-panel { gap: 40px; padding: 36px 24px; }
-  .signup-editorial .signup-panel h2 { font-size: 30px; margin-bottom: 24px; }
+  .signup-editorial .signup-introduction { padding: 20px 20px 22px; }
+  .signup-editorial .signup-introduction h1 { margin: 8px 0 12px; font-size: clamp(36px, 8.5vw, 64px); }
+  .signup-editorial .signup-introduction h1 br { display: none; }
+  .signup-editorial .signup-lede, .signup-next { display: none; }
+  .signup-editorial .signup-panel { gap: 28px; padding: 20px; }
+  .signup-editorial .signup-panel h2 { font-size: 26px; margin-bottom: 14px; }
   .signup-editorial .signup-panel .button { min-height: 52px; font-size: 14px; }
   .signup-editorial .signup-panel input { min-height: 52px; }
-  .signup-existing { margin-top: 28px; font-size: 14px; }
+  .signup-divider { margin: 12px 0; }
+  .signup-editorial .signup-submit { margin-top: 12px; }
+  .signup-existing { margin-top: 20px; font-size: 14px; }
 }

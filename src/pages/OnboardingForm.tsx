@@ -11,6 +11,8 @@ import { PhoneVerification } from "../components/PhoneVerification";
 import { PhoneNumberField } from "../components/PhoneNumberField";
 import { AvatarSettings } from "../components/AvatarSettings";
 import { ApplicationUpdates } from "../components/ApplicationUpdates";
+import { OnboardingPdfPreview } from "../components/OnboardingPdfPreview";
+import { isOnboardingPdf, maxOnboardingFileBytes } from "../lib/onboardingPdf";
 
 export function OnboardingForm({ client, requestDocument, localLogin, initialUserId, onBusyChange, onApplicationUpdate }: { initialUserId?: string; client: SupabaseClient | null; requestDocument: (id: string, file?: File) => Promise<Response>; localLogin?: (event: FormEvent<HTMLFormElement>) => Promise<Session>; onBusyChange?: (busy: boolean) => void; onApplicationUpdate?: () => void }) {
   const local = Boolean(localLogin);
@@ -41,10 +43,15 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   const [reviews, setReviews] = useState<(LocalReview & { reviewer_id?: string; reviewer_role?: string })[]>([]);
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
+  const [idType, setIdType] = useState("pan");
+  const pdfSelection = useRef(0);
+  const [idPdf, setIdPdf] = useState<{ file: File; selection: number } | null>(null);
+  const [idPdfImage, setIdPdfImage] = useState<File | null>(null);
   const [files, setFiles] = useState<Record<string, boolean>>({});
   const [received, setReceived] = useState(false);
   const confirmation = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
+  const running = useRef<symbol | null>(null);
   const operationBusy = busy || avatarBusy || updateBusy || phoneBusy;
   useEffect(() => { onBusyChange?.(operationBusy); }, [operationBusy, onBusyChange]);
   useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
@@ -59,7 +66,7 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const minor = application ? getAgeOnDate(application.date_of_birth, today) < 18 : false;
   const clearImage = () => { if (imageRef.current) URL.revokeObjectURL(imageRef.current); imageRef.current = ""; setImageUrl(""); };
-  const clearSensitive = () => { generation.current++; setStep(0); setManaging(false); setUpdateBusy(false); setPhoneBusy(false); setPendingUpdate(false); setUpdateEvidence(false); setReceived(false); setFiles({}); setUploadErrors({}); setUploading(null); clearImage(); setError(""); setNotice(""); setApplications([]); setDocuments([]); setReviews([]); setStaff(false); setRole("member"); setOwnerAvailable(false); setSelected(""); };
+  const clearSensitive = () => { generation.current++; running.current = null; setBusy(false); setStep(0); setManaging(false); setUpdateBusy(false); setPhoneBusy(false); setPendingUpdate(false); setUpdateEvidence(false); setReceived(false); setIdType("pan"); pdfSelection.current++; setIdPdf(null); setIdPdfImage(null); setFiles({}); setUploadErrors({}); setUploading(null); clearImage(); setError(""); setNotice(""); setApplications([]); setDocuments([]); setReviews([]); setStaff(false); setRole("member"); setOwnerAvailable(false); setSelected(""); };
   const adoptSession = (auth: Session | null) => {
     if (identity.current !== (auth?.user.id ?? null)) { clearSensitive(); identity.current = auth?.user.id ?? null; }
     setSession(auth);
@@ -93,9 +100,20 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
     setApplications(apps.data); setSelected(target); setDocuments(docs.data); setReviews(history.data as unknown as (LocalReview & { reviewer_id?: string; reviewer_role?: string })[]);
   }
   async function run(action: () => Promise<void>) {
+    if (running.current) return;
+    const operation = Symbol();
+    running.current = operation;
     setBusy(true); setError(""); setNotice("");
-    try { await action(); } catch (failure) { setError(failure instanceof Error ? failure.message : (failure as { message?: string }).message || "Request failed. Please try again."); }
-    finally { setBusy(false); }
+    try {
+      await action();
+    } catch (failure) {
+      if (running.current === operation) setError(failure instanceof Error ? failure.message : (failure as { message?: string }).message || "Request failed. Please try again.");
+    } finally {
+      if (running.current === operation) {
+        running.current = null;
+        setBusy(false);
+      }
+    }
   }
   async function refreshApplicationUpdate() {
     await refresh();
@@ -122,7 +140,10 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
   }, [client, initialUserId]);
   useEffect(() => {
     if (!session) return;
-    const reload = () => { clearImage(); void run(() => refresh()); };
+    const reload = () => {
+      clearImage();
+      if (!running.current) void refresh().catch(() => {});
+    };
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   }, [session, selected]);
@@ -162,15 +183,42 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
     });
   }
   async function upload(kind: "photo" | "government_id", event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const fields = new FormData(event.currentTarget); const file = fields.get("file") as File;
+    event.preventDefault(); const fields = new FormData(event.currentTarget);
+    const fileInput = event.currentTarget.elements.namedItem("file") as HTMLInputElement | null;
+    let file = fileInput?.files?.[0];
     const uploadUserId = session?.user.id;
     setUploadErrors(current => ({ ...current, [kind]: "" }));
     await run(async () => {
       try {
-      if (!file?.size || file.size > 5 * 1024 * 1024 || !["image/png", "image/jpeg"].includes(file.type)) throw new Error("Choose a PNG or JPEG image up to 5 MiB.");
+      const reservedIdType = documents.find(item => item.kind === "government_id" && documentAvailable(item))?.id_type;
+      const selectedIdType = reservedIdType || fields.get("id_type");
+      if (file?.size && isOnboardingPdf(file)) {
+        if (kind !== "government_id" || !["aadhaar", "passport"].includes(String(selectedIdType))) {
+          throw new Error("PDF is available for Aadhaar and passport only. Choose a PNG or JPEG.");
+        }
+        if (idPdf?.file !== file || idPdf.selection !== pdfSelection.current || !idPdfImage) {
+          throw new Error("Preview the ID page before submitting the PDF.");
+        }
+        if (fields.get("id_pdf_reviewed") !== "yes") {
+          throw new Error("Confirm you reviewed the ID page before submitting.");
+        }
+        file = idPdfImage;
+      }
+      if (!file?.size || file.size > maxOnboardingFileBytes) throw new Error("Choose a PNG or JPEG image up to 5 MiB.");
+      if (!file.type || file.type === "application/octet-stream") {
+        const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+        const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+        const png = pngSignature.every((byte, index) => signature[index] === byte);
+        const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
+        if (png || jpeg) file = new File([file], file.name, { type: png ? "image/png" : "image/jpeg" });
+      }
+      if (identity.current !== uploadUserId) return;
+      if (!["image/png", "image/jpeg"].includes(file.type)) {
+        throw new Error("Choose a PNG or JPEG image. If your phone saved an HEIC photo, export a JPEG copy and try again.");
+      }
       let document = documents.find((item) => item.kind === kind && documentAvailable(item));
       if (!document) {
-        const reserved = await client!.rpc("reserve_onboarding_document", { p_kind: kind, p_id_type: kind === "government_id" ? fields.get("id_type") : null });
+        const reserved = await client!.rpc("reserve_onboarding_document", { p_kind: kind, p_id_type: kind === "government_id" ? selectedIdType : null });
         if (reserved.error) throw reserved.error;
         if (identity.current !== uploadUserId) return;
         document = reserved.data as LocalDocument;
@@ -189,7 +237,9 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
         if (!response.ok) throw new Error("Upload could not be confirmed. Please try again.");
         if (identity.current !== userId) return;
         await refresh();
-        if (!local && identity.current === userId) trackRegistrationMilestone(kind === "photo" ? "photo_uploaded" : "government_id_uploaded");
+        if (identity.current !== userId) return;
+        if (kind === "government_id") { pdfSelection.current++; setIdPdf(null); setIdPdfImage(null); }
+        if (!local) trackRegistrationMilestone(kind === "photo" ? "photo_uploaded" : "government_id_uploaded");
         setNotice(application?.status === "approved" ? "Upload checked. Staff can review this evidence with your proposed changes. Your existing approval is unchanged." : "Upload checked. Confirm its uploaded status below before submitting your application.");
       } finally { if (identity.current === userId) setUploading(null); }
       } catch (failure) {
@@ -255,8 +305,8 @@ export function OnboardingForm({ client, requestDocument, localLogin, initialUse
           {guided && application && <button type="button" className="button secondary" disabled={busy || avatarBusy || updateBusy || phoneBusy} onClick={() => moveTo(4)}>Review and update details</button>}
 
           {reviews.length > 0 && <div className="ol-history"><h3>Review history</h3><ul>{reviews.map((item) => <li key={item.id}><strong>{item.decision.replaceAll("_", " ")}</strong> · {new Date(item.created_at).toLocaleString()}{item.reason && <p>{item.reason}</p>}{["admin", "super_admin"].includes(role) && item.reviewer_id && <p>Reviewer: {item.reviewer_id} · {item.reviewer_role?.replaceAll("_", " ") || "Admin"}</p>}</li>)}</ul></div>}
-        </div><div id="private-documents" hidden={!sectionVisible(3)}><h2>Private documents</h2><p>{application?.status === "approved" ? updateEvidence ? "If your proposed changes need new identity evidence, submit it here for private review. Your existing identity approval remains active." : "Your identity approval is preserved when verification copies expire. New evidence is needed only for proposed changes to your name or date of birth." : "Choose each file, then submit it for a private security scan. An optional member avatar does not replace the required verification photo."}</p><p>PNG or JPEG, up to 5 MiB each. Verification photos expire after 30 days. With your explicit agreement, your government ID is retained while you want equipment rental eligibility. Identity review is performed only by authorised staff or admins, never AI or LLMs. Security scans check for malware and validate image files; they do not read or assess your identity.</p>
-          {application && ["photo", "government_id"].map((value) => { const kind = value as "photo" | "government_id"; const document = documents.find((item) => item.kind === kind && documentAvailable(item)); return <div className="ol-document" key={kind}><h3>{kind === "photo" ? "Verification photo" : "Government ID"}</h3>{document?.uploaded_at ? <><p className="ol-uploaded" role="status">{kind === "photo" ? "Photo Uploaded" : "Government ID Uploaded"}</p><p>{document.expires_at === "infinity" ? "Government ID retained for equipment rental eligibility. To end retention and request deletion, contact privacy@armatureailabs.com. A fresh ID review may be needed for future rentals." : `Private copy expires ${new Date(document.expires_at).toLocaleString()}.`}</p>{own && kind === "government_id" && document.expires_at !== "infinity" && <form onSubmit={event => { event.preventDefault(); void run(async () => { const result = await client!.rpc("accept_government_id_retention", { p_document_id: document.id, p_notice_version: GOVERNMENT_ID_RETENTION_VERSION }); if (result.error) throw result.error; await refresh(); }); }}><label className="ol-consent"><input type="checkbox" required /> I agree to retain this government ID privately while I want equipment rental eligibility. I can request deletion at privacy@armatureailabs.com; future rentals may need a fresh ID review.</label><button className="button secondary" disabled={busy}>Keep ID for equipment rentals</button></form>}<button className="button secondary" disabled={busy} onClick={() => void run(async () => { const documentGeneration = generation.current; const response = await requestDocument(document.id); const bytes = new Uint8Array(await response.arrayBuffer()); if (generation.current !== documentGeneration) return; clearImage(); imageRef.current = URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 137 ? "image/png" : "image/jpeg" })); setImageUrl(imageRef.current); })}>View {kind === "photo" ? "photo" : "government ID"}</button></> : <p>No current upload.</p>}{uploadErrors[kind] && <p id={`upload-error-${kind}`} tabIndex={-1} className="ol-feedback" role="alert">{uploadErrors[kind]}</p>}{own && (application.status === "pending" || (application.status === "approved" && updateEvidence)) && !document?.uploaded_at && <form className="ol-form" onSubmit={(event) => void upload(kind, event)}>{kind === "government_id" && <label>ID type<select name="id_type" defaultValue={document?.id_type || "pan"} disabled={Boolean(document)}><option value="pan">PAN card</option><option value="aadhaar">Aadhaar card</option><option value="passport">Passport</option></select><span>For Aadhaar, mask the first eight digits before upload. PAN or passport are alternatives.</span></label>}<label>{local ? "Synthetic " : ""}{kind === "photo" ? "photo" : "government ID"} image<input name="file" type="file" accept="image/png,image/jpeg" required disabled={busy} onChange={event => setFiles(current => ({ ...current, [kind]: Boolean(event.target.files?.length) }))} /></label>{kind === "government_id" && <label className="ol-consent"><input name="id_retention" type="checkbox" value="accepted" required /> I agree to retain my government ID privately while I want equipment rental eligibility. Only authorised staff or admins manually review it. I can request deletion at privacy@armatureailabs.com; future rentals may need a fresh ID review.</label>}<button className="button secondary" disabled={busy || !files[kind]}>Submit {kind === "photo" ? "photo" : "government ID"}</button>{uploading === kind && <p role="status">Uploading and scanning {kind === "photo" ? "photo" : "government ID"}… Please wait for confirmation.</p>}</form>}</div>; })}
+        </div><div id="private-documents" hidden={!sectionVisible(3)}><h2>Private documents</h2><p>{application?.status === "approved" ? updateEvidence ? "If your proposed changes need new identity evidence, submit it here for private review. Your existing identity approval remains active." : "Your identity approval is preserved when verification copies expire. New evidence is needed only for proposed changes to your name or date of birth." : "Choose each file, then submit it for a private security scan. An optional member avatar does not replace the required verification photo."}</p><p>PNG or JPEG, up to 5 MiB each. Aadhaar and passport also accept a PDF up to 15 MB. Verification photos expire after 30 days. With your explicit agreement, your government ID is retained while you want equipment rental eligibility. Identity review is performed only by authorised staff or admins, never AI or LLMs. Security scans check for malware and validate image files; they do not read or assess your identity.</p>
+          {application && ["photo", "government_id"].map((value) => { const kind = value as "photo" | "government_id"; const document = documents.find((item) => item.kind === kind && documentAvailable(item)); const currentIdType = document?.id_type || idType; const allowPdf = kind === "government_id" && ["aadhaar", "passport"].includes(currentIdType); return <div className="ol-document" key={kind}><h3>{kind === "photo" ? "Verification photo" : "Government ID"}</h3>{document?.uploaded_at ? <><p className="ol-uploaded" role="status">{kind === "photo" ? "Photo Uploaded" : "Government ID Uploaded"}</p><p>{document.expires_at === "infinity" ? "Government ID retained for equipment rental eligibility. To end retention and request deletion, contact privacy@armatureailabs.com. A fresh ID review may be needed for future rentals." : `Private copy expires ${new Date(document.expires_at).toLocaleString()}.`}</p>{own && kind === "government_id" && document.expires_at !== "infinity" && <form onSubmit={event => { event.preventDefault(); void run(async () => { const result = await client!.rpc("accept_government_id_retention", { p_document_id: document.id, p_notice_version: GOVERNMENT_ID_RETENTION_VERSION }); if (result.error) throw result.error; await refresh(); }); }}><label className="ol-consent"><input type="checkbox" required /> I agree to retain this government ID privately while I want equipment rental eligibility. I can request deletion at privacy@armatureailabs.com; future rentals may need a fresh ID review.</label><button className="button secondary" disabled={busy}>Keep ID for equipment rentals</button></form>}<button className="button secondary" disabled={busy} onClick={() => void run(async () => { const documentGeneration = generation.current; const response = await requestDocument(document.id); const bytes = new Uint8Array(await response.arrayBuffer()); if (generation.current !== documentGeneration) return; clearImage(); imageRef.current = URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 137 ? "image/png" : "image/jpeg" })); setImageUrl(imageRef.current); })}>View {kind === "photo" ? "photo" : "government ID"}</button></> : <p>No current upload.</p>}{uploadErrors[kind] && <p id={`upload-error-${kind}`} tabIndex={-1} className="ol-feedback" role="alert">{uploadErrors[kind]}</p>}{own && (application.status === "pending" || (application.status === "approved" && updateEvidence)) && !document?.uploaded_at && <form className="ol-form" onSubmit={(event) => void upload(kind, event)}>{kind === "government_id" && <label>ID type<select name="id_type" value={currentIdType} disabled={Boolean(document) || busy} onChange={event => { setIdType(event.target.value); pdfSelection.current++; setIdPdf(null); setIdPdfImage(null); setFiles(current => ({ ...current, government_id: false })); }}><option value="pan">PAN card</option><option value="aadhaar">Aadhaar card</option><option value="passport">Passport</option></select><span>For Aadhaar, permanently mask the first eight digits before choosing the file. PAN or passport are alternatives.</span>{allowPdf && <span>PDF up to 15 MB. JPG or PNG up to 5 MiB.</span>}</label>}<label>{local ? "Synthetic " : ""}{kind === "photo" ? "photo" : "government ID"} image<input key={kind === "government_id" ? currentIdType : kind} name="file" type="file" accept={allowPdf ? "image/png,image/jpeg,application/pdf,.pdf" : "image/png,image/jpeg"} required disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (kind === "government_id") { const selection = ++pdfSelection.current; setIdPdf(allowPdf && file && isOnboardingPdf(file) ? { file, selection } : null); setIdPdfImage(null); } setFiles(current => ({ ...current, [kind]: Boolean(file) })); }} /></label>{allowPdf && idPdf && <OnboardingPdfPreview key={idPdf.selection} file={idPdf.file} onReady={image => { if (pdfSelection.current === idPdf.selection) setIdPdfImage(image); }} />}{allowPdf && idPdf && idPdfImage && <label className="ol-consent"><input name="id_pdf_reviewed" type="checkbox" value="yes" required /> I checked that the preview shows a readable ID{currentIdType === "aadhaar" ? " with the first eight Aadhaar digits masked" : ""}.</label>}{kind === "government_id" && <label className="ol-consent"><input name="id_retention" type="checkbox" value="accepted" required /> I agree to retain my government ID privately while I want equipment rental eligibility. Only authorised staff or admins manually review it. I can request deletion at privacy@armatureailabs.com; future rentals may need a fresh ID review.</label>}<button className="button secondary" disabled={busy || !files[kind] || (kind === "government_id" && Boolean(idPdf) && !idPdfImage)}>Submit {kind === "photo" ? "photo" : "government ID"}</button>{uploading === kind && <p role="status">Uploading and scanning {kind === "photo" ? "photo" : "government ID"}… Please wait for confirmation.</p>}</form>}</div>; })}
           {!application && <p>Save your registration first to upload documents.</p>}
           {imageUrl && <div className="ol-image"><button className="button secondary" onClick={clearImage}>Close image</button><img src={imageUrl} alt={local ? "Private synthetic verification document" : "Private verification document"} /></div>}
           {staff && !own && application && (role === "membership_reviewer" ? application.status === "pending" : ["pending", "rejected"].includes(application.status)) && <form key={`${application.user_id}:${application.revision}:${application.status}`} className="ol-form ol-review" onSubmit={review}><h3>Independent staff review</h3><p>Review identity documents only in this protected portal. Do not download, screenshot or retain copies. Do not approve an unmasked Aadhaar copy. After upload deletion, retain only the verification result.</p>{minor && <><p>Review the actual guardian permission email. Record its reference, not a copy of its contents. A member-entered email alone is not consent.</p><label>Guardian email<input name="guardian_email" type="email" /></label><label>Guardian email reference<input name="guardian_evidence" minLength={10} maxLength={300} /></label><label>Guardian email received at<input name="guardian_received_at" type="datetime-local" /></label></>}{role !== "membership_reviewer" && <label>Correction instructions / decision reason<textarea name="reason" minLength={10} maxLength={1000} rows={3} /></label>}<p>Correction requests require clear instructions. Identity approval requires both unexpired uploads{minor ? " and reviewed guardian evidence" : ""}.{levelsEnabled && " Mobile verification is a separate requirement for Verified membership and cannot be bypassed here."}</p>{pendingUpdate && <p>Review or withdraw the proposed changes before approving this identity application.</p>}<div className="ol-actions"><button className="button" name="decision" value="approved" disabled={busy || updateBusy || pendingUpdate || application.status !== "pending" || !completeDocuments || !submitted}>{levelsEnabled ? "Approve identity application" : "Approve registration"}</button>{role !== "membership_reviewer" && <><button className="button secondary" name="decision" value="corrections" disabled={busy}>Request corrections</button><button className="button secondary" name="decision" value="rejected" disabled={busy || application.status !== "pending"}>Reject registration</button></>}</div></form>}
