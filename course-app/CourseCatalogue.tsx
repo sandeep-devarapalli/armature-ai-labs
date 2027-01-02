@@ -28,6 +28,8 @@ const editorial: Record<string, { subject: string; title: string; summary: strin
   'robot-learning': { subject: 'Robotics', title: 'Robot Learning', summary: 'Teach robots from rewards and demonstrations: reinforcement, imitation and inverse learning, and getting learned behaviour onto a real robot safely, with an autograded Python assignment in every module.' },
   'optimal-control': { subject: 'Robotics', title: 'Optimal Control', summary: 'Plan and control robots optimally, from Pontryagin and direct methods to flat planning, MPC with guarantees, safety sets and adaptive control, with an autograded Python assignment in every module.' },
   'inside-an-llm': { subject: 'Computing', title: 'Inside an LLM', summary: 'Follow one question through a language model, from first token to finished answer.' },
+  'modern-slam-1': { subject: 'Robotics', title: 'Modern SLAM I', summary: 'Build maps a robot can trust, from factor graphs to cameras, lidar, radar and legs.' },
+  'modern-slam-2': { subject: 'Robotics', title: 'Modern SLAM II', summary: 'Maps that learn, move with the world and know what things are.' },
   'computation-structures': { subject: 'Computing', title: 'Computation Structures', summary: 'Follow the computer design hierarchy from logic gates to processors and memory.' },
   'embedded-firmware': { subject: 'Computing', title: 'Embedded Firmware Fundamentals', summary: 'Learn firmware, drivers, debugging, motor control and real-time systems.' },
   'operating-systems': { subject: 'Computing', title: 'Operating Systems', summary: 'See how one computer shares its processor, memory and disk among many programs.' },
