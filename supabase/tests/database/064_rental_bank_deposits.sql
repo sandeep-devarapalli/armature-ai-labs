@@ -31,7 +31,7 @@ insert into private.rental_catalogue_resources(code,resource_id) values('cabin10
 select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-01","end":"2027-04-30"}')$$,'42501','Rental checkout unavailable','Closed release denies quotes');
 -- Legacy combined-payment contracts remain supported. New bank contracts are covered in 064.
 update private.rental_checkout_settings set enabled=true,release_ready=true,bank_deposits_enabled=true,fixture_member='93000000-0000-4000-8000-000000000001';
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-01-01","end":"2027-01-31"}')$$,'22023','Cabin 101 requires whole calendar months starting on the first','Existing cabin occupancy remains blocked');
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-01-01","end":"2027-01-31"}')$$,'22023','Future start date required','Cabin start in the past is rejected');
 select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-02","end":"2027-03-31"}')$$,'22023','Cabin 101 requires whole calendar months starting on the first','Mid-month cabin start rejected');
 select set_config('rental.q',public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","partyType":"individual","start":"2027-02-01","end":"2027-02-28","testFixture":true}')::text,true);
 select is((current_setting('rental.q')::jsonb->>'rent_paise')::bigint,5000::bigint,'Fixture rent is INR 50');
