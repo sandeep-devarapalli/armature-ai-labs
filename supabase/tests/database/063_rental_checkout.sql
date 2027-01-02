@@ -1,5 +1,10 @@
 begin;
 select no_plan();
+-- Future calendar months, counted from the later of next month and February 2027 (Cabin 101 opens then), so the dates never expire.
+create function pg_temp.month_start(n int) returns date language sql stable as
+$f$ select (greatest(date '2027-02-01',(date_trunc('month',now() at time zone 'Asia/Kolkata')+interval '1 month')::date)+make_interval(months=>n))::date $f$;
+create function pg_temp.months(first int,last int) returns jsonb language sql stable as
+$f$ select jsonb_build_object('start',pg_temp.month_start(first),'end',pg_temp.month_start(last+1)-1) $f$;
 -- These fixtures quote Cabin 101 at its pre-2026-11-09 terms; it is now listed as occupied.
 update private.rental_catalogue set occupied=false,monthly_rent_paise=4000000 where code='cabin101';
 select ok(not has_function_privilege('authenticated','public.rental_checkout(text,uuid,jsonb)','execute'),'Browser cannot write rental ledger');
@@ -28,12 +33,12 @@ insert into public.asset_units(id,component_id,inventory_location_id,asset_tag) 
 insert into public.equipment_rental_units(asset_unit_id,resource_id,commissioned,commissioned_by,commissioned_at,reason)
 values('93000000-0000-4000-8000-000000000016','93000000-0000-4000-8000-000000000012',true,'93000000-0000-4000-8000-000000000003',now(),'Synthetic rollback fixture');
 insert into private.rental_catalogue_resources(code,resource_id) values('cabin101','93000000-0000-4000-8000-000000000011'),('hiwonder','93000000-0000-4000-8000-000000000012');
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-01","end":"2027-04-30"}')$$,'42501','Rental checkout unavailable','Closed release denies quotes');
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',pg_temp.months(0,2)||'{"product":"cabin101"}')$$,'42501','Rental checkout unavailable','Closed release denies quotes');
 -- Legacy combined-payment contracts remain supported. New bank contracts are covered in 064.
 update private.rental_checkout_settings set enabled=true,release_ready=true,bank_deposits_enabled=false;
 select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-01-01","end":"2027-01-31"}')$$,'22023','Future start date required','Cabin start in the past is rejected');
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-02","end":"2027-03-31"}')$$,'22023','Cabin 101 requires whole calendar months starting on the first','Mid-month cabin start rejected');
-select set_config('rental.q',public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","partyType":"individual","start":"2027-02-01","end":"2027-04-30"}')::text,true);
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',jsonb_build_object('product','cabin101','start',pg_temp.month_start(0)+1,'end',pg_temp.month_start(2)-1))$$,'22023','Cabin 101 requires whole calendar months starting on the first','Mid-month cabin start rejected');
+select set_config('rental.q',public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',pg_temp.months(0,2)||'{"product":"cabin101","partyType":"individual"}')::text,true);
 select is((current_setting('rental.q')::jsonb->>'rent_paise')::bigint,4000000::bigint,'Cabin full first-month rent is 40000');
 select is((current_setting('rental.q')::jsonb->>'deposit_paise')::bigint,8000000::bigint,'Cabin deposit is separate 80000');
 select is(current_setting('rental.q')::jsonb->>'party_type','individual','Individual cabin has no invented company');
@@ -52,13 +57,13 @@ select set_config('rental.payment',(current_setting('rental.staff')::jsonb||'{"o
 select set_config('rental.q',public.rental_checkout('capture',null,current_setting('rental.payment')::jsonb)::text,true);
 select is(current_setting('rental.q')::jsonb->>'status','confirmed','Captured cabin payment reserves whole cabin');
 select is((select count(*)::int from private.membership_paid_terms where payment_reference='pay_rentalfixture'),1,'Cabin customer receives one paid term');
-select is((select ends_at from private.membership_paid_terms where payment_reference='pay_rentalfixture'),'2027-03-01 00:00+05:30'::timestamptz,'Cabin Premium covers paid calendar month only');
+select is((select ends_at from private.membership_paid_terms where payment_reference='pay_rentalfixture'),pg_temp.month_start(1)::timestamp at time zone 'Asia/Kolkata','Cabin Premium covers paid calendar month only');
 select public.rental_checkout('capture',null,current_setting('rental.payment')::jsonb);
 select is((select count(*)::int from public.bookings where idempotency_key='rental:'||(current_setting('rental.q')::jsonb->>'id')),1,'Duplicate capture does not double-book');
-select set_config('rental.renewal',public.rental_checkout('renewal_quote','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('rental.q')::jsonb->>'id','start','2027-03-01'))::text,true);
+select set_config('rental.renewal',public.rental_checkout('renewal_quote','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('rental.q')::jsonb->>'id','start',pg_temp.month_start(1)))::text,true);
 select is((current_setting('rental.renewal')::jsonb->>'deposit_paise')::bigint,0::bigint,'Subsequent monthly invoice never recollects deposit');
 select is((current_setting('rental.renewal')::jsonb->>'rent_paise')::bigint,4000000::bigint,'Subsequent month charges one full calendar rent');
-select throws_ok(format('select public.rental_checkout(''renewal_quote'',''%s'',''%s'')','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('rental.q')::jsonb->>'id','start','2027-04-01')),'22023','Invoice only the next unpaid calendar month','Monthly invoices cannot skip unpaid months');
+select throws_ok(format('select public.rental_checkout(''renewal_quote'',''%s'',''%s'')','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('rental.q')::jsonb->>'id','start',pg_temp.month_start(2))),'22023','Invoice only the next unpaid calendar month','Monthly invoices cannot skip unpaid months');
 select public.rental_checkout('claim_order','93000000-0000-4000-8000-000000000001',jsonb_build_object('quoteId',current_setting('rental.renewal')::jsonb->>'id'));
 select public.rental_checkout('bind_order','93000000-0000-4000-8000-000000000001',jsonb_build_object('quoteId',current_setting('rental.renewal')::jsonb->>'id','orderId','order_renewalfixture'));
 select set_config('rental.renewalpayment',jsonb_build_object('quoteId',current_setting('rental.renewal')::jsonb->>'id','orderId','order_renewalfixture','paymentId','pay_renewalfixture','amount',4000000,'currency','INR','refundedAmount',0)::text,true);
@@ -97,8 +102,8 @@ select is((select mock_payments_enabled from public.equipment_rental_settings),f
 select is((select count(*)::int from private.rental_fulfillment_writes),0,'Scoped fulfillment write markers are removed');
 -- Existing mapped-cabin protection remains enforced without the scoped trusted write.
 insert into public.bookings(id,resource_id,member_id,starts_at,ends_at)
-values('93000000-0000-4000-8000-000000000030','93000000-0000-4000-8000-000000000011','93000000-0000-4000-8000-000000000002','2027-06-01 00:00+05:30','2027-07-01 00:00+05:30');
-select throws_ok($$insert into public.resource_reservations(resource_id,kind,booking_id,starts_at,ends_at) values('93000000-0000-4000-8000-000000000011','booking','93000000-0000-4000-8000-000000000030','2027-06-01 00:00+05:30','2027-07-01 00:00+05:30')$$,'42501','Cabins require whole-cabin monthly team access','Ordinary individual insert cannot bypass old cabin entitlement guard');
+values('93000000-0000-4000-8000-000000000030','93000000-0000-4000-8000-000000000011','93000000-0000-4000-8000-000000000002',pg_temp.month_start(4)::timestamp at time zone 'Asia/Kolkata',pg_temp.month_start(5)::timestamp at time zone 'Asia/Kolkata');
+select throws_ok($$insert into public.resource_reservations(resource_id,kind,booking_id,starts_at,ends_at) values('93000000-0000-4000-8000-000000000011','booking','93000000-0000-4000-8000-000000000030',pg_temp.month_start(4)::timestamp at time zone 'Asia/Kolkata',pg_temp.month_start(5)::timestamp at time zone 'Asia/Kolkata')$$,'42501','Cabins require whole-cabin monthly team access','Ordinary individual insert cannot bypass old cabin entitlement guard');
 select throws_ok($$update public.bookings set ends_at=ends_at+interval '1 day' where id=(select booking_id from private.rental_quotes where payment_id='pay_kitfixture')$$,'42501','Use the equipment rental transaction','Paid rental dates cannot be silently changed');
 select is(public.rental_checkout('availability','93000000-0000-4000-8000-000000000002',jsonb_build_object('product','hiwonder','unit','week','start',(now() at time zone 'Asia/Kolkata')::date+5))->>'available','false','Captured kit allocation blocks competing reservations');
 -- A withdrawn kit cannot fulfill even when a previously valid hold exists.

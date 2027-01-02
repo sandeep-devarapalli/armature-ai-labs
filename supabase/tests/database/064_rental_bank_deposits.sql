@@ -1,5 +1,10 @@
 begin;
 select no_plan();
+-- Future calendar months, counted from the later of next month and February 2027 (Cabin 101 opens then), so the dates never expire.
+create function pg_temp.month_start(n int) returns date language sql stable as
+$f$ select (greatest(date '2027-02-01',(date_trunc('month',now() at time zone 'Asia/Kolkata')+interval '1 month')::date)+make_interval(months=>n))::date $f$;
+create function pg_temp.months(first int,last int) returns jsonb language sql stable as
+$f$ select jsonb_build_object('start',pg_temp.month_start(first),'end',pg_temp.month_start(last+1)-1) $f$;
 -- These fixtures quote Cabin 101 at its pre-2026-11-09 terms; it is now listed as occupied.
 update private.rental_catalogue set occupied=false,monthly_rent_paise=4000000 where code='cabin101';
 select ok(not has_function_privilege('authenticated','public.rental_checkout(text,uuid,jsonb)','execute'),'Browser cannot write rental ledger');
@@ -28,16 +33,16 @@ insert into public.asset_units(id,component_id,inventory_location_id,asset_tag) 
 insert into public.equipment_rental_units(asset_unit_id,resource_id,commissioned,commissioned_by,commissioned_at,reason)
 values('93000000-0000-4000-8000-000000000016','93000000-0000-4000-8000-000000000012',true,'93000000-0000-4000-8000-000000000003',now(),'Synthetic rollback fixture');
 insert into private.rental_catalogue_resources(code,resource_id) values('cabin101','93000000-0000-4000-8000-000000000011'),('hiwonder','93000000-0000-4000-8000-000000000012');
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-01","end":"2027-04-30"}')$$,'42501','Rental checkout unavailable','Closed release denies quotes');
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',pg_temp.months(0,2)||'{"product":"cabin101"}')$$,'42501','Rental checkout unavailable','Closed release denies quotes');
 -- Legacy combined-payment contracts remain supported. New bank contracts are covered in 064.
 update private.rental_checkout_settings set enabled=true,release_ready=true,bank_deposits_enabled=true,fixture_member='93000000-0000-4000-8000-000000000001';
 select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-01-01","end":"2027-01-31"}')$$,'22023','Future start date required','Cabin start in the past is rejected');
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-02-02","end":"2027-03-31"}')$$,'22023','Cabin 101 requires whole calendar months starting on the first','Mid-month cabin start rejected');
-select set_config('rental.q',public.rental_checkout('quote','93000000-0000-4000-8000-000000000001','{"product":"cabin101","partyType":"individual","start":"2027-02-01","end":"2027-02-28","testFixture":true}')::text,true);
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',jsonb_build_object('product','cabin101','start',pg_temp.month_start(0)+1,'end',pg_temp.month_start(2)-1))$$,'22023','Cabin 101 requires whole calendar months starting on the first','Mid-month cabin start rejected');
+select set_config('rental.q',public.rental_checkout('quote','93000000-0000-4000-8000-000000000001',pg_temp.months(0,0)||'{"product":"cabin101","partyType":"individual","testFixture":true}')::text,true);
 select is((current_setting('rental.q')::jsonb->>'rent_paise')::bigint,5000::bigint,'Fixture rent is INR 50');
 select is((current_setting('rental.q')::jsonb->>'deposit_paise')::bigint,10000::bigint,'Fixture bank deposit is INR 100');
 select is((current_setting('rental.q')::jsonb->>'payment_amount_paise')::bigint,5000::bigint,'Gateway amount excludes bank deposit');
-select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000002','{"product":"cabin101","start":"2027-03-01","end":"2027-03-31","testFixture":true}')$$,'42501','Staging fixture member required','Fixture cannot be requested by arbitrary member');
+select throws_ok($$select public.rental_checkout('quote','93000000-0000-4000-8000-000000000002',pg_temp.months(1,1)||'{"product":"cabin101","testFixture":true}')$$,'42501','Staging fixture member required','Fixture cannot be requested by arbitrary member');
 select set_config('rental.staff',jsonb_build_object('quoteId',current_setting('rental.q')::jsonb->>'id','reviewerId','93000000-0000-4000-8000-000000000003','reviewerAal','aal2')::text,true);
 select throws_ok(format('select public.rental_checkout(''prepare'',''%s'',''%s'')','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||'{"reviewerAal":"aal1"}'),'42501','Independent MFA Admin required','AAL1 review rejected');
 select set_config('rental.q',public.rental_checkout('prepare','93000000-0000-4000-8000-000000000001',current_setting('rental.staff')::jsonb||jsonb_build_object('particulars',jsonb_build_object('recordsPolicyReference','Synthetic contract-only record policy reference','unusedDepositTerms','Synthetic manually approved unused deposit treatment','availabilityConfirmed',true,'termsVersion','rental-2026-11-08','capacity',1,'accessStart','09:00','accessEnd','17:00','includedFacilities','Synthetic desk and chair','permittedUsers',jsonb_build_array('Synthetic renter'),'stampRequired',true,'stampDecisionReason','Synthetic reviewed stamping decision','stampReference','TEST-STAMP-001')))::text,true);
