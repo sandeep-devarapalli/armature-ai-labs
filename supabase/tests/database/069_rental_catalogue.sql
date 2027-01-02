@@ -1,5 +1,10 @@
 begin;
 select no_plan();
+-- Future calendar months, counted from the later of next month and February 2027 (Cabin 101 opens then), so the dates never expire.
+create function pg_temp.month_start(n int) returns date language sql stable as
+$f$ select (greatest(date '2027-02-01',(date_trunc('month',now() at time zone 'Asia/Kolkata')+interval '1 month')::date)+make_interval(months=>n))::date $f$;
+create function pg_temp.months(first int,last int) returns jsonb language sql stable as
+$f$ select jsonb_build_object('start',pg_temp.month_start(first),'end',pg_temp.month_start(last+1)-1) $f$;
 select ok(not has_table_privilege('authenticated','private.rental_catalogue','SELECT'),'Browser cannot read or edit the rental catalogue');
 select is((select monthly_rent_paise from private.rental_catalogue where code='cabin101'),8000000::bigint,'Cabin 101 lists 4 billable seats at 20000');
 select is((select array_agg(room order by code) from private.rental_catalogue where kind='cabin'),array['GF-01','FF-06','FF-03','FF-04'],'Cabins map to the owner''s plan rooms');
@@ -33,17 +38,17 @@ insert into private.rental_catalogue_resources(code,resource_id) values('cabin20
 -- Top-floor cabins list as coming soon until a deposit and start date are set.
 select is((select p->>'status' from jsonb_array_elements(public.rental_checkout('availability','95000000-0000-4000-8000-000000000001','{}')->'products') p where p->>'product'='cabin201'),'coming_soon','Cabin 201 lists as coming soon');
 select is((select p->>'status' from jsonb_array_elements(public.rental_checkout('availability','95000000-0000-4000-8000-000000000001','{}')->'products') p where p->>'product'='cabin101'),'occupied','Occupied Cabin 101 lists as occupied');
-select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001','{"product":"cabin101","start":"2027-03-01","end":"2027-03-31"}')$$,'22023','Released rental product required','Occupied cabin cannot be quoted');
+select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001',pg_temp.months(1,1)||'{"product":"cabin101"}')$$,'22023','Released rental product required','Occupied cabin cannot be quoted');
 select is((select (p->>'extraSeats')::int from jsonb_array_elements(public.rental_checkout('availability','95000000-0000-4000-8000-000000000001','{}')->'products') p where p->>'product'='cabin203'),3,'Listing shows free extra seats');
 select ok(jsonb_array_length(public.rental_checkout('availability','95000000-0000-4000-8000-000000000099','{}')->'products')>=5,'Unverified visitors can see options and prices');
-select throws_ok($$select public.rental_checkout('availability','95000000-0000-4000-8000-000000000099','{"product":"cabin101","start":"2027-03-01","end":"2027-03-31"}')$$,'42501','Rental checkout unavailable','Unverified visitors cannot check dates');
-select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001','{"product":"cabin201","start":"2027-03-01","end":"2027-03-31"}')$$,'22023','Released rental product required','Unpriced cabin cannot be quoted');
-select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001','{"product":"cabin999","start":"2027-03-01","end":"2027-03-31"}')$$,'22023','Released rental product required','Unknown product cannot be quoted');
+select throws_ok($$select public.rental_checkout('availability','95000000-0000-4000-8000-000000000099',pg_temp.months(1,1)||'{"product":"cabin101"}')$$,'42501','Rental checkout unavailable','Unverified visitors cannot check dates');
+select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001',pg_temp.months(1,1)||'{"product":"cabin201"}')$$,'22023','Released rental product required','Unpriced cabin cannot be quoted');
+select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001',pg_temp.months(1,1)||'{"product":"cabin999"}')$$,'22023','Released rental product required','Unknown product cannot be quoted');
 
 -- Once released, Cabin 201 charges its own rent and deposit.
-update private.rental_catalogue set deposit_paise=30000000,available_from='2027-03-01',released=true where code='cabin201';
-select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001','{"product":"cabin201","start":"2027-02-01","end":"2027-02-28"}')$$,'22023','Cabin 201 requires whole calendar months starting on the first','Cabin cannot start before its release date');
-select set_config('cat.q',public.rental_checkout('quote','95000000-0000-4000-8000-000000000001','{"product":"cabin201","partyType":"company","start":"2027-03-01","end":"2027-05-31"}')::text,true);
+update private.rental_catalogue set deposit_paise=30000000,available_from=pg_temp.month_start(1),released=true where code='cabin201';
+select throws_ok($$select public.rental_checkout('quote','95000000-0000-4000-8000-000000000001',pg_temp.months(0,0)||'{"product":"cabin201"}')$$,'22023','Cabin 201 requires whole calendar months starting on the first','Cabin cannot start before its release date');
+select set_config('cat.q',public.rental_checkout('quote','95000000-0000-4000-8000-000000000001',pg_temp.months(1,3)||'{"product":"cabin201","partyType":"company"}')::text,true);
 select is((current_setting('cat.q')::jsonb->>'rent_paise')::bigint,20000000::bigint,'Cabin 201 first month rent is 200000');
 select is((current_setting('cat.q')::jsonb->>'deposit_paise')::bigint,30000000::bigint,'Cabin 201 deposit comes from the catalogue');
 select is(current_setting('cat.q')::jsonb->>'resource_id','95000000-0000-4000-8000-000000000011','Cabin 201 uses its own room');
@@ -58,7 +63,7 @@ select public.rental_checkout('claim_order','95000000-0000-4000-8000-00000000000
 select public.rental_checkout('bind_order','95000000-0000-4000-8000-000000000001',current_setting('cat.staff')::jsonb||'{"orderId":"order_cabin201fixture"}');
 select is(public.rental_checkout('capture',null,current_setting('cat.staff')::jsonb||'{"orderId":"order_cabin201fixture","paymentId":"pay_cabin201fixture","amount":50000000,"currency":"INR","refundedAmount":0}')->>'status','confirmed','Paid Cabin 201 is confirmed');
 select is((select payload->'items'->0->>'name' from private.billing_operations where source='rental_quote' and source_id=(current_setting('cat.q')::jsonb->>'id')::uuid and kind='invoice_create') like 'Cabin 201 workspace licence fee%',true,'Invoice names Cabin 201');
-select is((public.rental_checkout('renewal_quote','95000000-0000-4000-8000-000000000001',current_setting('cat.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('cat.q')::jsonb->>'id','start','2027-04-01'))->>'rent_paise')::bigint,20000000::bigint,'Cabin 201 monthly invoice uses its own rent');
+select is((public.rental_checkout('renewal_quote','95000000-0000-4000-8000-000000000001',current_setting('cat.staff')::jsonb||jsonb_build_object('parentQuoteId',current_setting('cat.q')::jsonb->>'id','start',pg_temp.month_start(2)))->>'rent_paise')::bigint,20000000::bigint,'Cabin 201 monthly invoice uses its own rent');
 
 -- An equipment type with two units books both, then runs out.
 insert into private.rental_catalogue(code,kind,name,week_rent_paise,deposit_paise,released) values('test-jetson','equipment','Synthetic Jetson',70000,1000000,true);

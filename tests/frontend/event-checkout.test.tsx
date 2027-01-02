@@ -29,9 +29,10 @@ async function open(fields: object) {
   fireEvent.click(await screen.findByRole("button", { name: /13 Mar 2027 · 10:00/ }));
   await screen.findByRole("button", { name: "Copy full reference" });
 }
-beforeEach(() => { vi.clearAllMocks(); mock.verified = true; mock.signedIn = true; mock.mount.mockResolvedValue(mock.viewer);
+// The form refuses past days: a fixed today keeps the March 2027 dates bookable.
+beforeEach(() => { vi.setSystemTime("2027-03-01T06:00:00Z"); vi.clearAllMocks(); mock.verified = true; mock.signedIn = true; mock.mount.mockResolvedValue(mock.viewer);
   mock.request.mockImplementation(async body => body.action === "availability" ? slots : quote); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it("shows the event space in 3D, framed on GF-09 and GF-10", async () => {
   render(<MemoryRouter><EventBooking /></MemoryRouter>);

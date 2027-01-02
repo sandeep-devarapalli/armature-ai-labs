@@ -8,6 +8,8 @@ test("event space request from the bookings page", async ({ page }, info) => {
   const quote = { mode: "test", quoteId: "e0000000-0000-4000-8000-000000000061", date: "2027-03-13", startTime: "10:00", hours: 2, attendees: 20,
     purpose: "Robotics meetup with demos", rentPaise: 500000, amountPaise: 500000, agreementHash: "a".repeat(64), policyVersion: "event-v1",
     directCheckout: true, approvedAt: null, hasAgreement: false, hasOrder: false, orderPending: false, refundDuePaise: null, declineReason: null, status: "awaiting_staff" };
+  // The form refuses past days: a fixed today keeps the March 2027 dates bookable. Set first, so that the login below uses it too.
+  await page.clock.setFixedTime("2027-03-01T06:00:00Z");
   await page.addInitScript(({ user, key }) => localStorage.setItem(key, JSON.stringify({ access_token: "synthetic-token", refresh_token: "synthetic-refresh",
     expires_at: Math.floor(Date.now() / 1000) + 36000, expires_in: 36000, token_type: "bearer", user })), { user, key: authStorageKey });
   const sent: { action: string }[] = [];
